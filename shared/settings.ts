@@ -18,6 +18,20 @@ export interface Settings {
 	anticheat: boolean;
 	/** Warn when a high tier hides a blocked anticheat. */
 	conflictWarning: boolean;
+	/** A coloured dot per ProtonDB tier beside every game in the library list. */
+	libraryDots: boolean;
+	/** The same symbol in a corner of every cover in Big Picture's library. */
+	coverDots: boolean;
+	/** A ProtonDB section in the library's filters (and the dynamic collections made from them). */
+	libraryFilter: boolean;
+	/** A dynamic collection per ProtonDB tier, made when switched on and deleted when switched off. */
+	autoCollections: boolean;
+	/** Linux compatibility filters on the store's search page. */
+	searchFilters: boolean;
+	/** "Open Proton prefix" and the Proton tools on a game's library page. */
+	prefixButton: boolean;
+	/** Ratings for non-Steam games too, found by name. */
+	nonSteam: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +40,13 @@ export const DEFAULT_SETTINGS: Settings = {
 	listBadges: 'label',
 	anticheat: true,
 	conflictWarning: true,
+	libraryDots: true,
+	coverDots: true,
+	libraryFilter: true,
+	autoCollections: false,
+	searchFilters: true,
+	prefixButton: true,
+	nonSteam: true,
 };
 
 const BADGE_MODES = ['label', 'dot', 'off'] as const;
@@ -42,7 +63,7 @@ export function mergeSettings(stored: unknown): Settings {
 
 	const input = stored as Record<string, unknown>;
 
-	for (const key of ['storePages', 'libraryPages', 'anticheat', 'conflictWarning'] as const) {
+	for (const key of ['storePages', 'libraryPages', 'anticheat', 'conflictWarning', 'libraryDots', 'coverDots', 'libraryFilter', 'autoCollections', 'searchFilters', 'prefixButton', 'nonSteam'] as const) {
 		if (typeof input[key] === 'boolean') merged[key] = input[key] as boolean;
 	}
 

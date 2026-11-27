@@ -100,7 +100,7 @@ function clientWindows(): ClientWindow[] {
  * this is re-evaluated on every tick rather than resolved once. The main
  * window appears later, and can be replaced.
  */
-function clientDocument(): Document | null {
+export function clientDocument(): Document | null {
 	const windows = clientWindows();
 	if (!windows.length) return null;
 

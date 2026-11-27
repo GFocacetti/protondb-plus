@@ -13,6 +13,13 @@ local DEFAULTS = {
     listBadges      = "label",
     anticheat       = true,
     conflictWarning = true,
+    libraryDots     = true,
+    coverDots       = true,
+    libraryFilter   = true,
+    autoCollections = false,
+    searchFilters   = true,
+    prefixButton    = true,
+    nonSteam        = true,
 }
 
 local BADGE_MODES = { label = true, dot = true, off = true }
@@ -29,7 +36,7 @@ local function merge(stored)
     local merged = copy_defaults()
     if type(stored) ~= "table" then return merged end
 
-    for _, key in ipairs({ "storePages", "libraryPages", "anticheat", "conflictWarning" }) do
+    for _, key in ipairs({ "storePages", "libraryPages", "anticheat", "conflictWarning", "libraryDots", "coverDots", "libraryFilter", "autoCollections", "searchFilters", "prefixButton", "nonSteam" }) do
         if type(stored[key]) == "boolean" then merged[key] = stored[key] end
     end
 

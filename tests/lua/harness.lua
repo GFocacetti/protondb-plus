@@ -7,6 +7,7 @@ local H = {}
 
 -- In-memory filesystem, reset between cases.
 H.files = {}
+H.dirs = {}
 H.backend_path = "/fake/backend"
 H.logs = {}
 
@@ -55,13 +56,27 @@ CJSON_NULL = cjson.null
 local fs = {
     join = function(...) return table.concat({ ... }, "/") end,
     exists = function(p)
-        if H.files[p] ~= nil then return true end
+        if H.files[p] ~= nil or H.dirs[p] then return true end
         -- Directories the fake filesystem considers to exist.
         return H.backend_path ~= nil and p == H.backend_path .. "/cache"
     end,
     create_directories = function() return true end,
     is_file = function(p) return H.files[p] ~= nil end,
-    is_directory = function(p) return H.backend_path ~= nil and p == H.backend_path .. "/cache" end,
+    is_directory = function(p) return H.dirs[p] == true or (H.backend_path ~= nil and p == H.backend_path .. "/cache") end,
+    -- The direct children of a fake directory: the H.dirs entries and H.files under it.
+    list = function(dir)
+        local out, seen = {}, {}
+        local function add(path, is_dir)
+            local name = path:sub(#dir + 2)
+            if path:sub(1, #dir + 1) == dir .. "/" and name ~= "" and not name:find("/") and not seen[name] then
+                seen[name] = true
+                out[#out + 1] = { name = name, path = path, is_directory = is_dir }
+            end
+        end
+        for p in pairs(H.dirs) do add(p, true) end
+        for p in pairs(H.files) do add(p, false) end
+        return out
+    end,
 }
 
 local utils = {
@@ -79,8 +94,9 @@ local logger = {
 -- Programmable HTTP. Set H.response to a table, or H.http_error to raise.
 H.http_calls = 0
 local http = {
-    get = function(_, _)
+    get = function(url, _)
         H.http_calls = H.http_calls + 1
+        H.last_url = url
         if H.http_error then error(H.http_error) end
         return H.response
     end,
@@ -107,6 +123,7 @@ package.path = "backend/?.lua;" .. package.path
 --- Clears state and forces the backend modules to be re-required fresh.
 function H.reset()
     H.files = {}
+    H.dirs = {}
     H.logs = {}
     H.http_calls = 0
     H.response = nil
@@ -116,6 +133,9 @@ function H.reset()
     package.loaded["cache"] = nil
     package.loaded["protondb"] = nil
     package.loaded["anticheat"] = nil
+    package.loaded["proton"] = nil
+    package.loaded["names"] = nil
+    H.last_url = nil
     -- rpc_functions captures json/logger/protondb/anticheat as locals when it
     -- first loads. Leaving it cached means a test that stubs one of those and
     -- re-runs main.lua still gets the modules captured by the first load.

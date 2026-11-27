@@ -5,6 +5,14 @@ import { decodeReply } from '../shared/types';
 import { relativeTime } from '../shared/time';
 import { applySettings, installLibraryWidget } from './library';
 import { ActionButton, Segmented, SettingRow, Switch } from './controls';
+import { applyDotSettings } from './library-dots';
+import { applyProtonSettings } from './proton-menu';
+import { applyFilterSettings } from './library-filter';
+import { applyNonSteamSettings } from './tier-store';
+import { applyStatSettings } from './library-stat';
+import { t } from '../shared/i18n';
+import { tierCfg } from '../shared/vocabulary';
+import { loadSettings } from '../shared/settings';
 
 // Re-exported so Millennium's #{{self}} macro can reach it: the [patches]
 // entry in backend/main.lua appends a call to this into Steam's own stats row.
@@ -16,22 +24,22 @@ interface CacheSummary {
 	fetchedAt: number;
 }
 
-const BADGE_OPTIONS: Array<{ value: Settings['listBadges']; label: string }> = [
-	{ value: 'label', label: 'Tier name' },
-	{ value: 'dot', label: 'Dot' },
-	{ value: 'off', label: 'Off' },
+const badgeOptions = (): Array<{ value: Settings['listBadges']; label: string }> => [
+	{ value: 'label', label: t('set.badges.label', 'Tier name') },
+	{ value: 'dot', label: t('set.badges.dot', 'Dot') },
+	{ value: 'off', label: t('set.badges.off', 'Off') },
 ];
 
 function describeCache(summary: CacheSummary | null): string {
-	if (!summary) return 'Reading…';
+	if (!summary) return t('set.cache.reading', 'Reading…');
 
 	const parts = [
-		`${summary.indexed.toLocaleString()} games indexed for anticheat`,
-		`${summary.apps.toLocaleString()} ratings stored`,
+		t('set.cache.indexed', '{n} games indexed for anticheat', { n: summary.indexed.toLocaleString() }),
+		t('set.cache.stored', '{n} ratings stored', { n: summary.apps.toLocaleString() }),
 	];
 
 	const age = summary.fetchedAt ? relativeTime(summary.fetchedAt) : '';
-	if (age) parts.push(`refreshed ${age}`);
+	if (age) parts.push(t('set.cache.refreshed', 'refreshed {age}', { age }));
 
 	return parts.join(' · ');
 }
@@ -66,12 +74,22 @@ const SettingsContent = () => {
 		const optimistic = { ...settings, [key]: value } as Settings;
 		setSettings(optimistic);
 		applySettings(optimistic);
+		applyNonSteamSettings(optimistic);
+		applyStatSettings(optimistic);
+		applyDotSettings(optimistic);
+		applyFilterSettings(optimistic);
+		applyProtonSettings(optimistic);
 		try {
 			const stored = parseSettings(await backend.set_setting(key, JSON.stringify(value)));
 			setSettings(stored);
 			// The library watcher lives in this same context, so it adopts the
 			// stored set directly. No restart, and no polling for changes.
 			applySettings(stored);
+			applyNonSteamSettings(stored);
+			applyStatSettings(stored);
+			applyDotSettings(stored);
+			applyFilterSettings(stored);
+			applyProtonSettings(stored);
 		} catch {
 			/* keep the optimistic value; the next open re-reads */
 		}
@@ -87,76 +105,65 @@ const SettingsContent = () => {
 		}
 	};
 
+	// One row per on/off setting: name and description in Steam's language
+	const switches: Array<[keyof Settings, string, string, string]> = [
+		['storePages', 'set.store', 'Store pages', 'Show the compatibility panel above the buy cards.'],
+		['libraryPages', 'set.library', 'Library pages', "Show the rating on a game's library page."],
+		['libraryDots', 'set.dots', 'Dots in the library list', 'A dot in the colour of the ProtonDB tier beside every game in the library list.'],
+		['coverDots', 'set.coverDots', 'Symbols on Big Picture covers', "The same symbol in the top left corner of every cover in Big Picture's library."],
+		['libraryFilter', 'set.libFilter', 'ProtonDB in the library filters', "A ProtonDB section in the library's filters, for the list and for the dynamic collections made from it. What it adds to a collection stays on this PC."],
+		['autoCollections', 'set.autoCol', 'ProtonDB collections', 'A dynamic collection for each ProtonDB tier (ProtonDB: Platinum, Gold, Silver, Bronze, Borked). Switching this on makes them; switching it off deletes them.'],
+		['searchFilters', 'set.filters', 'Linux filters in store search', 'Filter search results by ProtonDB tier and anticheat status.'],
+		['prefixButton', 'set.prefix', 'Proton tools', "In the game's Manage menu: open its Proton prefix and choose its compatibility tool. Linux only."],
+		['nonSteam', 'set.nonSteam', 'Non-Steam games', 'Look up the rating of non-Steam games (for example those added by UGI) by their name.'],
+		['anticheat', 'set.anticheat', 'Anticheat status', 'From AreWeAntiCheatYet. Shown only for the games that use anticheat, which is roughly 680 of them.'],
+		['conflictWarning', 'set.conflict', 'Warn when multiplayer is blocked', 'ProtonDB tiers lean on singleplayer reports, so a Gold rating can sit above multiplayer that cannot launch. This calls that out.'],
+	];
+
 	return (
 		<div>
+			{switches.slice(0, 9).map(([key, id, label, description]) => (
+				<SettingRow
+					key={key}
+					label={t(id, label)}
+					description={t(`${id}.desc`, description)}
+					control={<Switch label={t(id, label)} checked={settings[key] as boolean} onChange={value => void write(key, value)} />}
+				/>
+			))}
 			<SettingRow
-				label="Store pages"
-				description="Show the compatibility panel above the buy cards."
-				control={
-					<Switch
-						label="Store pages"
-						checked={settings.storePages}
-						onChange={value => void write('storePages', value)}
-					/>
-				}
-			/>
-			<SettingRow
-				label="Library pages"
-				description="Show the rating on a game's library page."
-				control={
-					<Switch
-						label="Library pages"
-						checked={settings.libraryPages}
-						onChange={value => void write('libraryPages', value)}
-					/>
-				}
-			/>
-			<SettingRow
-				label="Badges in lists"
-				description="Search results, store rows and the wishlist. An unrated game always stays blank, so a missing badge is never mistaken for a bad rating."
+				label={t('set.badges', 'Badges in lists')}
+				description={t('set.badges.desc', 'Search results, store rows and the wishlist. An unrated game always stays blank, so a missing badge is never mistaken for a bad rating.')}
 				control={
 					<Segmented
-						label="Badges in lists"
+						label={t('set.badges', 'Badges in lists')}
 						value={settings.listBadges}
-						options={BADGE_OPTIONS}
+						options={badgeOptions()}
 						onChange={value => void write('listBadges', value)}
 					/>
 				}
 			/>
+			{switches.slice(9).map(([key, id, label, description]) => (
+				<SettingRow
+					key={key}
+					label={t(id, label)}
+					description={t(`${id}.desc`, description)}
+					control={<Switch label={t(id, label)} checked={settings[key] as boolean} onChange={value => void write(key, value)} />}
+				/>
+			))}
 			<SettingRow
-				label="Anticheat status"
-				description="From AreWeAntiCheatYet. Shown only for the games that use anticheat, which is roughly 680 of them."
-				control={
-					<Switch
-						label="Anticheat status"
-						checked={settings.anticheat}
-						onChange={value => void write('anticheat', value)}
-					/>
-				}
-			/>
-			<SettingRow
-				label="Warn when multiplayer is blocked"
-				description="ProtonDB tiers lean on singleplayer reports, so a Gold rating can sit above multiplayer that cannot launch. This calls that out."
-				control={
-					<Switch
-						label="Warn when multiplayer is blocked"
-						checked={settings.conflictWarning}
-						onChange={value => void write('conflictWarning', value)}
-					/>
-				}
-			/>
-			<SettingRow
-				label="Cached data"
+				label={t('set.cache', 'Cached data')}
 				description={describeCache(cache)}
 				control={
 					<ActionButton onClick={() => void clear()} disabled={clearing}>
-						{clearing ? 'Clearing…' : 'Clear'}
+						{clearing ? t('set.cache.clearing', 'Clearing…') : t('set.cache.clear', 'Clear')}
 					</ActionButton>
 				}
 			/>
 			<SettingRow
-				label="What the tiers mean"
-				description="Platinum: works perfectly. Gold: works great. Silver: runs with workarounds. Bronze: runs but has significant issues. Borked: does not run. Native: has a Linux build."
+				label={t('set.tiers', 'What the tiers mean')}
+				description={['platinum', 'gold', 'silver', 'bronze', 'borked', 'native']
+					.map(tier => `${tierCfg(tier).label}: ${tierCfg(tier).description}`)
+					.join('. ')}
 				control={<span />}
 				last
 			/>
@@ -180,9 +187,16 @@ export default definePlugin(() => {
 	// Observes the client's library DOM; deliberately patches no route and
 	// wraps no Steam component. See the note in ./library.tsx for why.
 	installLibraryWidget();
+	void loadSettings().then(settings => {
+		applyNonSteamSettings(settings);
+		applyStatSettings(settings);
+		applyDotSettings(settings);
+		applyFilterSettings(settings);
+		applyProtonSettings(settings);
+	});
 
 	return {
-		title: 'ProtonDB',
+		title: 'ProtonDB+',
 		icon: <PluginIcon />,
 		content: <SettingsContent />,
 	};

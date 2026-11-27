@@ -36,22 +36,22 @@ jobs:
 
       - name: Build
         # Starlight packs everything - backend Lua, frontend and webview
-        # bundles, metadata - into a single .star. output_path is "auto", which
-        # resolves to a local Millennium install that CI does not have, so the
-        # output directory is given explicitly. --of takes a DIRECTORY; the
+        # bundles, metadata - into a single .star. output_path is "dist", a file
+        # for local builds, so the output directory is given explicitly here.
+        # --of takes a DIRECTORY; the
         # file inside is named after the plugin id from millennium.toml.
         run: |
           mkdir -p build
           ./node_modules/.bin/starlight pack --release --of build
 
       - name: Verify the artifact
-        run: ./node_modules/.bin/starlight verify build/com.unicxrn.protondb.star
+        run: ./node_modules/.bin/starlight verify build/protondb-plus.star
 
       - name: Name the artifact after the tag
-        run: mv build/com.unicxrn.protondb.star protondb-${{ github.ref_name }}.star
+        run: mv build/protondb-plus.star protondb-plus-${{ github.ref_name }}.star
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: protondb-${{ github.ref_name }}.star
+          files: protondb-plus-${{ github.ref_name }}.star
           generate_release_notes: true

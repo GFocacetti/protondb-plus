@@ -45,7 +45,7 @@ local function cache_dir()
     else
         local ok, steam = pcall(millennium.steam_path)
         if ok and type(steam) == "string" and steam ~= "" then
-            resolved_dir = fs.join(steam, "config", "protondb-millennium")
+            resolved_dir = fs.join(steam, "config", "protondb-plus")
         end
     end
 

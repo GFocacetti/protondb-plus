@@ -129,7 +129,7 @@ check("cache falls back to Steam's config directory for a packed plugin", functi
     H.backend_path = nil
     local path = cache.path("apps.json")
     assert(path ~= nil, "a packed plugin should still find somewhere to write")
-    assert(path:find("protondb-millennium", 1, true), "should sit under a plugin-specific directory, got " .. tostring(path))
+    assert(path:find("protondb-plus", 1, true), "should sit under a plugin-specific directory, got " .. tostring(path))
     assert(cache.write("apps.json", { a = 1 }), "write should succeed there")
     assert_eq(cache.read("apps.json").a, 1, "and read back")
 end)
@@ -138,7 +138,7 @@ check("cache treats an empty backend path like a missing one", function()
     local cache = require("cache")
     H.backend_path = ""
     local path = cache.path("apps.json")
-    assert(path ~= nil and path:find("protondb-millennium", 1, true),
+    assert(path ~= nil and path:find("protondb-plus", 1, true),
         "an empty path must not become a relative '/cache' directory")
 end)
 
@@ -738,6 +738,116 @@ check("main.lua loads against the module set Millennium actually provides", func
     assert(type(definition.on_load) == "function", "on_load must be defined")
     assert(type(fetch_app_data) == "function", "fetch_app_data must be defined globally")
     assert(type(fetch_cached_tiers) == "function", "fetch_cached_tiers must be defined globally")
+end)
+
+-- ── proton tools ─────────────────────────────────────────────────────────
+
+check("proton maps Valve's Proton folders to Steam's tool names", function()
+    local proton = require("proton")
+    assert_eq(proton.valve_name("Proton 9.0"), "proton_9", "9.0")
+    assert_eq(proton.valve_name("Proton 9.0 (Beta)"), "proton_9", "9.0 beta")
+    assert_eq(proton.valve_name("Proton 6.3"), "proton_63", "6.3")
+    assert_eq(proton.valve_name("Proton 5.13"), "proton_513", "5.13")
+    assert_eq(proton.valve_name("Proton 10.0"), "proton_10", "10.0")
+    assert_eq(proton.valve_name("Proton - Experimental"), "proton_experimental", "experimental")
+    assert_eq(proton.valve_name("Proton Hotfix"), "proton_hotfix", "hotfix")
+    assert_eq(proton.valve_name("Steam Linux Runtime 3.0 (sniper)"), nil, "not a Proton build")
+end)
+
+check("proton orders versions newest first, numbers as numbers", function()
+    local proton = require("proton")
+    assert(proton.newer("GE-Proton10-3", "GE-Proton9-27"), "10-3 is newer than 9-27")
+    assert(not proton.newer("GE-Proton9-27", "GE-Proton10-3"), "9-27 is older than 10-3")
+    assert(proton.newer("GE-Proton10-25", "GE-Proton10-3"), "10-25 is newer than 10-3")
+    assert(proton.newer("Proton 9.0", "Proton 8.0"), "9.0 is newer than 8.0")
+    assert(not proton.newer("Proton 9.0", "Proton 9.0"), "equal names are not newer")
+    assert(proton.newer("Proton 9.0 (Beta)", "Proton 9.0"), "a longer name with the same start sorts first")
+end)
+
+check("proton finds the prefix in any library from libraryfolders.vdf", function()
+    local proton = require("proton")
+    H.files["/fake/steam/steamapps/libraryfolders.vdf"] =
+        '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"/fake/steam"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"/mnt/games"\n\t}\n}\n'
+    H.dirs["/mnt/games/steamapps/compatdata/221380/pfx"] = true
+    assert_eq(proton.prefix(221380), "/mnt/games/steamapps/compatdata/221380/pfx", "prefix on the second library")
+    assert_eq(proton.prefix(440), "", "no prefix for a game never run with Proton")
+    assert_eq(proton.prefix("../etc"), "", "only numeric appids are looked up")
+end)
+
+check("proton lists Valve's builds first, then custom tools from their vdf", function()
+    local proton = require("proton")
+    local common = "/fake/steam/steamapps/common"
+    H.dirs[common] = true
+    for _, name in ipairs({ "Proton 8.0", "Proton 9.0", "Proton - Experimental" }) do
+        H.dirs[common .. "/" .. name] = true
+        H.files[common .. "/" .. name .. "/proton"] = "#!/usr/bin/env python3"
+    end
+    H.dirs[common .. "/Some Game"] = true -- no proton script: not a tool
+    local tools_dir = "/fake/steam/compatibilitytools.d"
+    H.dirs[tools_dir] = true
+    H.dirs[tools_dir .. "/GE-Proton9-27"] = true
+    H.files[tools_dir .. "/GE-Proton9-27/compatibilitytool.vdf"] =
+        '// a comment with { braces }\n"compatibilitytools"\n{\n  "compat_tools"\n  {\n    "GE-Proton9-27"\n    {\n      "install_path" "."\n      "display_name" "GE-Proton9-27"\n    }\n  }\n}\n'
+    H.dirs[tools_dir .. "/GE-Proton10-25"] = true
+    H.files[tools_dir .. "/GE-Proton10-25/compatibilitytool.vdf"] =
+        '"compatibilitytools" { "compat_tools" { "GE-Proton10-25" { "display_name" "GE-Proton10-25" } } }'
+
+    local names = {}
+    for i, tool in ipairs(proton.tools()) do names[i] = tool.name end
+    assert_eq(table.concat(names, ","),
+        "proton_experimental,proton_9,proton_8,GE-Proton10-25,GE-Proton9-27", "order of the tools")
+end)
+
+-- ── non-Steam games by name ──────────────────────────────────────────────
+
+check("names drops only a launcher suffix added by UGI", function()
+    local names = require("names")
+    assert_eq(names.clean("House Flipper \194\183 Xbox"), "House Flipper", "Xbox suffix")
+    assert_eq(names.clean("TOEM \194\183 GOG"), "TOEM", "GOG suffix")
+    assert_eq(names.clean("Tom \194\183 Jerry"), "Tom \194\183 Jerry", "a dot that is part of the name")
+    assert_eq(names.clean("  Postal 2 "), "Postal 2", "spaces around")
+end)
+
+check("names compares without case, punctuation or trademark signs", function()
+    local names = require("names")
+    assert_eq(names.simplify("Kingdom Come: Deliverance"), "kingdom come deliverance", "colon")
+    assert_eq(names.simplify("DOOM\226\132\162 Eternal\194\174"), "doom eternal", "trademark signs")
+    assert(names.simplify("DungeonKeeper") ~= names.simplify("Dungeon Keeper"), "joined words stay different")
+end)
+
+check("names accepts only a result with the same name", function()
+    local names = require("names")
+    local items = {
+        { type = "app", id = 1, name = "Control: AWE" },
+        { type = "app", id = 870780, name = "Control Ultimate Edition" },
+    }
+    assert_eq(names.pick("Control Ultimate Edition", items).id, "870780", "same name found")
+    assert_eq(names.pick("Control", items), nil, "a longer name is not the same game")
+    assert_eq(names.pick("Control Ultimate Edition", { { type = "sub", id = 5, name = "Control Ultimate Edition" } }), nil, "packages skipped")
+end)
+
+check("names looks a name up once and remembers both hits and misses", function()
+    local names = require("names")
+    H.response = { status = 200, body = H.cjson.encode({ total = 1, items = { { type = "app", id = 379430, name = "Kingdom Come: Deliverance" } } }) }
+    local out = names.resolve({ "Kingdom Come: Deliverance" })
+    assert_eq(out["Kingdom Come: Deliverance"].id, "379430", "found id")
+    assert(H.last_url:find("term=Kingdom%%20Come%%3A%%20Deliverance", 1) ~= nil, "term encoded in the URL: " .. tostring(H.last_url))
+    H.response = { status = 200, body = H.cjson.encode({ total = 0, items = {} }) }
+    assert_eq(names.resolve({ "Fortnite" })["Fortnite"], false, "not on Steam")
+    local calls = H.http_calls
+    local known = names.known({ "Kingdom Come: Deliverance", "Fortnite", "Roblox" })
+    assert_eq(known["Kingdom Come: Deliverance"].id, "379430", "hit kept")
+    assert_eq(known["Fortnite"], false, "miss kept")
+    assert_eq(known["Roblox"], nil, "never asked")
+    names.resolve({ "Kingdom Come: Deliverance", "Fortnite" })
+    assert_eq(H.http_calls, calls, "no new requests for known names")
+end)
+
+check("names leaves a failed search out, to ask again", function()
+    local names = require("names")
+    H.response = { status = 503, body = "" }
+    assert_eq(names.resolve({ "Manor Lords" })["Manor Lords"], nil, "failure not cached")
+    assert_eq(names.known({ "Manor Lords" })["Manor Lords"], nil, "nothing stored")
 end)
 
 -- ── summary ──────────────────────────────────────────────────────────────

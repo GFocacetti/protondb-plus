@@ -1,9 +1,9 @@
 [plugin]
-id = "com.unicxrn.protondb"
-name = "ProtonDB"
-version = "2.0.0"
-author = "unicxrn"
-description = "Shows ProtonDB compatibility and anticheat status on Steam store and library pages."
+id = "protondb-plus"
+name = "ProtonDB+"
+version = "1.0.0"
+author = "Giuseppe Focacetti"
+description = "ProtonDB ratings, anticheat status and Linux tools across the Steam store and library: one plugin instead of four."
 
 [backend]
 entry = "backend/main.lua"
@@ -24,10 +24,10 @@ entry = "webview/preload.ts"
 # plugins/<id>.star. The source directory itself is no longer a plugin - it has
 # no plugin.json - so Millennium loads the .star and ignores the sources
 # sitting beside it.
-output_path = "auto"
+output_path = "dist"
 
 [dev]
-plugin_name = "protondb"
+plugin_name = "protondb-plus"
 auto_restart = true
 # Reload the Steam UI on a frontend change, and restart the backend on a Lua
 # change, instead of quitting and relaunching Steam by hand.

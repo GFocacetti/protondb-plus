@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export interface TierStyle {
 	color: string;
 	label: string;
@@ -40,12 +42,20 @@ export const ANTICHEAT_CONFIG: Record<string, AnticheatStyle> = {
 const UNKNOWN_TIER: TierStyle = { color: '#888888', label: 'Unknown', description: '', icon: '?' };
 const UNKNOWN_ANTICHEAT: AnticheatStyle = { color: '#888888', label: 'Unknown', blocking: false };
 
+/** The tier's style, with its name and description in Steam's language */
 export function tierCfg(tier: string | undefined): TierStyle {
-	if (!tier) return UNKNOWN_TIER;
-	return TIER_CONFIG[tier.toLowerCase()] ?? { ...UNKNOWN_TIER, label: tier };
+	if (!tier) return { ...UNKNOWN_TIER, label: t('tier.unknown', UNKNOWN_TIER.label) };
+	const key = tier.toLowerCase();
+	const cfg = TIER_CONFIG[key];
+	if (!cfg) return { ...UNKNOWN_TIER, label: tier };
+	return { ...cfg, label: t(`tier.${key}`, cfg.label), description: t(`tierdesc.${key}`, cfg.description) };
 }
 
+/** The anticheat status's style, with its name in Steam's language */
 export function anticheatCfg(status: string | undefined): AnticheatStyle {
-	if (!status) return UNKNOWN_ANTICHEAT;
-	return ANTICHEAT_CONFIG[status.toLowerCase()] ?? { ...UNKNOWN_ANTICHEAT, label: status };
+	if (!status) return { ...UNKNOWN_ANTICHEAT, label: t('tier.unknown', UNKNOWN_ANTICHEAT.label) };
+	const key = status.toLowerCase();
+	const cfg = ANTICHEAT_CONFIG[key];
+	if (!cfg) return { ...UNKNOWN_ANTICHEAT, label: status };
+	return { ...cfg, label: t(`ac.${key}`, cfg.label) };
 }

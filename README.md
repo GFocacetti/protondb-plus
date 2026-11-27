@@ -1,85 +1,123 @@
-# ProtonDB for Millennium
+# ProtonDB+
 
-A [Millennium](https://github.com/SteamClientHomebrew/Millennium) plugin that shows [ProtonDB](https://www.protondb.com) compatibility ratings throughout the Steam client - store pages, library pages and game lists - with no browser extension required.
+A [Millennium](https://github.com/SteamClientHomebrew/Millennium) plugin that brings [ProtonDB](https://www.protondb.com) ratings, anticheat status and a few Linux tools into the Steam client: store, library and Big Picture. One plugin instead of four.
 
-![License](https://img.shields.io/github/license/unicxrn/protondb-millennium)
-![Version](https://img.shields.io/github/v/release/unicxrn/protondb-millennium?style=flat)
+ProtonDB+ starts from [ProtonDB for Millennium](https://github.com/unicxrn/protondb-millennium) by unicxrn and folds in what other plugins did separately: the store search filters of Are We Linux Yet, the Proton prefix entry of Proton Prefix Browser, and library dots and filters in the spirit of ProtonDB Library Badges. Everything it adds can be switched off on its own.
 
-![The ProtonDB compatibility panel on a Steam store page](https://raw.githubusercontent.com/unicxrn/protondb-millennium/main/screenshot.png)
+![The ProtonDB compatibility panel on a Steam store page](screenshot.png)
 
 ---
 
 ## What it does
 
-When you open any game's store page in the Steam client, a **ProtonDB Compatibility** section appears above the buy/download cards - styled to match Steam's native UI sections like Steam Deck Compatibility. The same section appears on a game's **library** page, above the play bar.
+### Store
+- **Compatibility panel** on every game's store page, above the buy options: tier (Platinum, Gold, Silver, Bronze, Borked, Native, or Pending for games too new to rate), score, number of reports, confidence, best and trending tier, the version it works best with when ProtonDB gives one, and a **View on ProtonDB** button.
+- **Anticheat status** for the games that use one (about 680), from [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet): whether it actually works under Proton.
+- **Multiplayer warning.** ProtonDB tiers lean on singleplayer reports, so a game can sit at Gold while its multiplayer cannot launch. When a Platinum or Gold rating meets a blocked anticheat, the panel says so.
+- **Badges in lists**: search results, the search box's suggestions, store rows and capsules, the wishlist, DLC tables. Shown as the tier name or a coloured dot. A game with no rating stays blank, so a missing badge never reads as a bad one.
+- **Linux filters in store search**: a "Narrow by Linux compatibility" panel on the search page. Minimum ProtonDB tier, hide unrated games, hide games whose anticheat is broken, denied or only planned. Native Linux games are always kept.
 
-![The same panel on a game's library page, above the play bar](https://raw.githubusercontent.com/unicxrn/protondb-millennium/main/screenshot-library.png)
+![Tier badges on the store front's offer capsules](screenshot-lists.png)
 
-**Lists** get a small tier badge on each game, so you don't have to open a row to see its rating: search results and the search box's autocomplete, the store front's carousels and offer capsules, category rows, the wishlist, and a game page's own DLC table. Rows with a text slot carry the badge inline beside the name or platform icons; a bare artwork capsule gets it as a corner overlay. A game with no rating stays blank, so a missing badge never reads as a bad one, and a sale or bundle capsule never takes one at all.
+![Store search narrowed to Gold or better, with tier badges on the results](screenshot-search-filters.png)
 
-![Tier badges on the store front's offer capsules](https://raw.githubusercontent.com/unicxrn/protondb-millennium/main/screenshot-lists.png)
+### Library
+- **Rating on the game page**, as one more entry in the bar beside Play: tier, with score, reports and anticheat in its tooltip. **Click it to open the game's ProtonDB page**, where players' reports carry the launch options and fixes that the summary leaves out.
 
-The panel shows:
-- **Tier** (Platinum / Gold / Silver / Bronze / Borked / Native, or Pending when a game is too new to have been rated) as a colour-coded chip
-- **Score meter** - the community percentage score
-- **Details** - report count, confidence, how recently the data changed, the best tier anyone has reported, whether the rating is trending up, and the Proton version it works best with
-- **Linux native badge** - detected from the store page's platform icons
-- **Anticheat status** - for games that use anticheat, whether it actually works under Proton, from [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet)
-- **Multiplayer warning** - ProtonDB tiers lean on singleplayer reports, so a game can sit at Gold while its multiplayer cannot launch at all. When a Platinum or Gold rating meets a blocked anticheat, the panel says so
-- **Offline resilience** - when ProtonDB is unreachable, the last known result is shown with its age rather than nothing at all
-- **No reports state** - a prompt to submit a report for games with no ProtonDB data
+  ![The ProtonDB rating beside the Install button on a game's library page](screenshot-library-stat.png)
 
-### Not covered
-The library **grid** carries no badges. Only a game's own library page shows its rating. Big Picture and Steam Deck's gaming mode use a different UI, which this plugin does not target; it stays out of the way there rather than drawing anything. Tested against Millennium 3.6.2 on desktop Linux.
+- **Dots in the game list**: a dot in the tier's colour beside every game, a ✦ star for Platinum. The whole library is rated in the background on first use; after that the dots appear at once.
 
-### Settings
-**Steam → Settings → Millennium → Plugins → ProtonDB** turns each surface on or off: store pages, library pages, badge style in lists (tier name, coloured dot, or off), anticheat status, and the blocked-multiplayer warning. Changes apply straight away. The library stops or starts at once, and store pages pick the new settings up on the next page you open. The same panel shows what the cache holds and can clear it.
+  ![Tier dots beside the games in the library list](screenshot-library-dots.png)
 
-### Navigation support
-Updates automatically as you browse between store pages - no reload needed.
+- **ProtonDB in the library filters**: a ProtonDB section in Steam's own filter panel, one box per tier plus "No rating". It works for the list and for the dynamic collections you save from it; the ProtonDB part of a collection is kept on your PC, so Steam's cloud copy stays valid for Steam clients without the plugin.
 
-### Performance
-The backend caches results to disk, and the store page mirrors them in `localStorage` to avoid an IPC round trip while you browse. A source install writes to `backend/cache/`. A packed `.star` has no directory of its own, so it falls back to `<Steam>/config/protondb-millennium/`. Repeat visits are instant and survive a Steam restart. The anticheat dataset is a single download refreshed once a day. DLC pages are silently skipped.
+  ![The ProtonDB section in Steam's Library Filters panel, with Gold ticked](screenshot-library-filter.png)
+
+- **ProtonDB collections** (off by default): one dynamic collection per tier, "ProtonDB: Platinum" to "ProtonDB: Borked", made when you switch the option on and deleted when you switch it off.
+- **Proton tools** (Linux), in the game's **Manage** menu: **Open Proton prefix** opens its `compatdata/<appid>/pfx` folder, and **Compatibility tool** picks Steam's default, Proton Experimental, an installed Valve Proton or a custom tool from `compatibilitytools.d` (GE-Proton and others), with the current one ticked.
+
+  ![Open Proton prefix and Compatibility tool in a game's Manage menu](screenshot-proton-menu.png)
+
+### Big Picture
+- The rating on the game page, reachable with the controller: **A** opens the game's ProtonDB page in Steam's own browser.
+- The tier symbol in the top left corner of every cover in the library grid.
+- The ProtonDB section in the library filters, reachable with the D-pad.
+- The Proton tools in the game's Manage menu, and the store panel on store pages.
+
+![Tier symbols on Big Picture's library covers](screenshot-big-picture-covers.png)
+
+![The ProtonDB rating selected with the controller on a Big Picture game page](screenshot-big-picture-stat.png)
+
+### Non-Steam games
+ProtonDB rates Steam games only. For a game added from another launcher (by hand, or by an importer such as UGI), ProtonDB+ looks its name up in the Steam store and, if a Steam game has **exactly the same name**, shows that game's rating everywhere a Steam game gets one: game page, dots, covers, filters and collections. The tooltip says it is the rating of the Steam version. Names are compared without case, punctuation, ™ ® © and launcher suffixes such as " · Xbox"; anything less certain gets no rating rather than a wrong one.
+
+### Languages
+Every text follows Steam's language: English, Bulgarian, Chinese (Simplified and Traditional), Danish, Dutch, French, German, Hungarian, Indonesian, Italian, Japanese, Korean, Polish, Portuguese (Brazil), Russian, Spanish (Spain and Latin America), Swedish, Turkish, Ukrainian and Vietnamese. Tier names stay ProtonDB's own.
+
+---
+
+## Settings
+
+Open the plugin's settings from its card in the **Plugins** page of Millennium's settings (the gear button). Each switch takes effect straight away, with no restart; store pages pick the change up from the next page you open:
+
+| Setting | Default |
+|---|---|
+| Store pages: the compatibility panel | On |
+| Library pages: the rating on a game's page | On |
+| Dots in the library list | On |
+| Symbols on Big Picture covers | On |
+| ProtonDB in the library filters | On |
+| ProtonDB collections | Off |
+| Linux filters in store search | On |
+| Proton tools in the Manage menu (Linux only) | On |
+| Non-Steam games | On |
+| Anticheat status | On |
+| Warn when multiplayer is blocked | On |
+| Badges in lists: tier name, dot or off | Tier name |
+
+The same page shows what the cache holds and can clear it.
 
 ---
 
 ## Installation
 
-### Via Millennium plugin manager
-Once listed, install directly from the **Plugins** tab in Steam.
+1. Install [Millennium](https://github.com/SteamClientHomebrew/Millennium).
+2. Put `protondb-plus.star` in Millennium's `plugins` folder. A `.star` is one packed file: there is nothing to extract.
+3. Enable **ProtonDB+** in Millennium's Plugins page and restart Steam.
 
-### From a release (no build step)
-1. Install [Millennium](https://github.com/SteamClientHomebrew/Millennium)
-2. Download the latest `protondb-vX.X.X.star` from the [Releases](https://github.com/unicxrn/protondb-millennium/releases) page
-3. Drop it into `~/.local/share/millennium/plugins/`. A `.star` is one packaged file, so there is nothing to extract
-4. Enable **ProtonDB** in Steam → Settings → Millennium → Plugins
+If you used any of the plugins ProtonDB+ replaces (ProtonDB for Millennium, Are We Linux Yet, ProtonDB Library Badges, Proton Prefix Browser), disable them, or the same things show up twice.
 
-### From source
-1. Install [Millennium](https://github.com/SteamClientHomebrew/Millennium)
-2. Clone and build:
-   ```sh
-   git clone https://github.com/unicxrn/protondb-millennium
-   cd protondb-millennium
-   pnpm install && pnpm run build
-   ```
-   `output_path = "auto"` in `millennium.toml` installs the built `.star` straight into your Millennium plugins folder.
-3. Enable **ProtonDB** in Steam → Settings → Millennium → Plugins
+To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## Contributing
+## Data and privacy
 
-How the plugin is put together, how to build it, and how to run its tests are
-in [CONTRIBUTING.md](CONTRIBUTING.md).
+ProtonDB+ talks to three places, always from the plugin's backend and never with anything about you:
 
----
+- `www.protondb.com`: the public summary of each game's reports.
+- `raw.githubusercontent.com`: AreWeAntiCheatYet's game list, once a day.
+- `store.steampowered.com`: a store search by name, only for non-Steam games and only once per name.
 
-## License
+Everything is cached on your PC, in `<Steam>/config/protondb-plus/` for the packed plugin. Ratings refresh after a day on game pages and after a few days in the library; when ProtonDB is unreachable, the last known rating is shown with its age.
 
-MIT - see [LICENSE](LICENSE)
+## Limits
+
+- ProtonDB's public API gives the summary only (tier, score, counts and a few more fields), not the players' reports. Their notes, launch options included, are on the game's ProtonDB page, one click away from the library.
+- Steam does not show the ProtonDB filter among the "Selected filters" of its save dialog or in a collection's header chips, even though the filter applies.
+- Tested on Linux (CachyOS), on Steam's stable client, desktop and Big Picture. Windows has not been tested yet.
 
 ---
 
 ## Credits
 
-Data provided by [ProtonDB](https://www.protondb.com). Anticheat data from [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet). Built with [Millennium](https://github.com/SteamClientHomebrew/Millennium).
+- [ProtonDB for Millennium](https://github.com/unicxrn/protondb-millennium) by unicxrn: the base of this plugin (MIT).
+- Are We Linux Yet by Riley Thompson: the store search filters (MIT).
+- Proton Prefix Browser by EvilNick2: opening the Proton prefix (MIT).
+- The library dots and filter section were written anew, after the idea of ProtonDB Library Badges.
+- Data from [ProtonDB](https://www.protondb.com) and [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet). Built with [Millennium](https://github.com/SteamClientHomebrew/Millennium).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

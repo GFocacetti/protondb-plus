@@ -1,4 +1,5 @@
 import type { Envelope } from './types';
+import { t } from './i18n';
 import { tierCfg } from './vocabulary';
 import { buildFacts, conflictMessage, scoreColor, scorePercent } from './widget-model';
 import {
@@ -48,7 +49,7 @@ export function createErrorWidget(onRetry: () => void, reason?: string | null): 
 
 	const msg = document.createElement('div');
 	msg.style.cssText = 'font-size:12px; color:#6a7480;';
-	msg.textContent = 'ProtonDB is unreachable right now';
+	msg.textContent = t('w.unreachable', 'ProtonDB is unreachable right now');
 	text.appendChild(msg);
 
 	// An error that names its own cause saves a round trip through the logs,
@@ -61,7 +62,7 @@ export function createErrorWidget(onRetry: () => void, reason?: string | null): 
 	}
 
 	row.appendChild(text);
-	row.appendChild(createTextButton('Retry', onRetry));
+	row.appendChild(createTextButton(t('w.retry', 'Retry'), onRetry));
 	el.appendChild(row);
 	return el;
 }
@@ -85,7 +86,7 @@ export function createNoReportsWidget(appId: string, envelope: Envelope, options
 	logo.alt = '';
 	const msg = document.createElement('div');
 	msg.style.cssText = 'font-size:12px; color:#6a7480;';
-	msg.textContent = 'No ProtonDB reports yet - be the first to submit';
+	msg.textContent = t('w.noReports', 'No ProtonDB reports yet - be the first to submit');
 	left.appendChild(logo);
 	left.appendChild(msg);
 
@@ -97,7 +98,7 @@ export function createNoReportsWidget(appId: string, envelope: Envelope, options
 		color:#4c6b8a; font-size:11px; font-weight:bold;
 		text-decoration:none; white-space:nowrap; flex-shrink:0;
 	`;
-	btn.textContent = 'Submit report ↗';
+	btn.textContent = t('w.submit', 'Submit report') + ' ↗';
 	btn.addEventListener('mouseenter', () => { btn.style.color = '#5d7fa3'; });
 	btn.addEventListener('mouseleave', () => { btn.style.color = '#4c6b8a'; });
 
@@ -146,20 +147,20 @@ export function createWidget(appId: string, envelope: Envelope, onRetry: () => v
 
 	if (options.isNative) {
 		const native = document.createElement('span');
-		native.title = 'This game ships a native Linux build';
+		native.title = t('w.nativeTitle', 'This game ships a native Linux build');
 		native.style.cssText = `
 			display:inline-flex; align-items:center; gap:4px; flex-shrink:0;
 			background:#1a3a1a; border:1px solid #4caf5088; border-radius:2px;
 			padding:1px 6px; font-size:10px; font-weight:bold; color:#4caf50;
 		`;
-		native.textContent = 'Native Linux';
+		native.textContent = t('w.native', 'Native Linux');
 		top.appendChild(native);
 	}
 
 	const percent = scorePercent(pdb.score);
 	if (percent !== null) top.appendChild(createScoreMeter(percent, scoreColor(pdb.tier)));
 
-	if (envelope.meta.error) top.appendChild(createTextButton('Retry', onRetry));
+	if (envelope.meta.error) top.appendChild(createTextButton(t('w.retry', 'Retry'), onRetry));
 
 	const link = document.createElement('a');
 	link.href = `https://www.protondb.com/app/${appId}`;
@@ -169,7 +170,7 @@ export function createWidget(appId: string, envelope: Envelope, onRetry: () => v
 		background:#4c6b8a; color:#c6d4df; padding:7px 14px; border-radius:2px;
 		font-size:12px; font-weight:bold; text-decoration:none; white-space:nowrap; flex-shrink:0;
 	`;
-	link.textContent = 'View on ProtonDB';
+	link.textContent = t('w.view', 'View on ProtonDB');
 	link.addEventListener('mouseenter', () => { link.style.background = '#5d7fa3'; });
 	link.addEventListener('mouseleave', () => { link.style.background = '#4c6b8a'; });
 	top.appendChild(link);

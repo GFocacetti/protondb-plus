@@ -4,6 +4,7 @@ import { createSkeletonWidget, waitForElement } from '../shared/dom';
 import { WIDGET_ID, createErrorWidget, createNoReportsWidget, createWidget } from '../shared/widget';
 import { lsGet, lsRemove, lsSet, lsSweep } from './cache';
 import { decorateLists, resetLists } from './lists';
+import { startSearchFilters, stopSearchFilters } from './search-filters';
 import { PURCHASE_SELECTORS, getAppIdFromUrl, isDlcPage, isLinuxNative } from './steam-dom';
 
 
@@ -121,6 +122,7 @@ async function runForPage(url: string): Promise<void> {
 	const gen = ++generation;
 	// A previous page's observer/queue must not survive into this one.
 	resetLists();
+	stopSearchFilters();
 	removeWidget();
 
 	try {
@@ -142,6 +144,15 @@ async function runForPage(url: string): Promise<void> {
 	// capsules alongside the widget, and search or category pages have only the
 	// lists. Never for a page view a later navigation has already replaced.
 	if (gen === generation) void decorateLists(settings.listBadges);
+
+	// The Linux filters in the search page's sidebar
+	if (gen === generation && settings.searchFilters) {
+		try {
+			startSearchFilters();
+		} catch (e) {
+			console.error('[protondb] search filters failed', e);
+		}
+	}
 }
 
 export default async function WebkitMain(): Promise<void> {

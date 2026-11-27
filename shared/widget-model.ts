@@ -2,6 +2,7 @@ import { hasAnticheatConflict } from './conflict';
 import { relativeTime } from './time';
 import type { Envelope } from './types';
 import { anticheatCfg, tierCfg } from './vocabulary';
+import { t } from './i18n';
 
 /** One labelled pair in the widget's facts row. */
 export interface Fact {
@@ -40,29 +41,29 @@ export function buildFacts(envelope: Envelope, now: number = Date.now()): Fact[]
 	const facts: Fact[] = [];
 	const tier = pdb.tier?.toLowerCase();
 
-	if (pdb.total) facts.push({ label: 'reports', value: pdb.total.toLocaleString() });
-	if (pdb.confidence) facts.push({ label: 'confidence', value: pdb.confidence });
+	if (pdb.total) facts.push({ label: t('fact.reports', 'reports'), value: pdb.total.toLocaleString() });
+	if (pdb.confidence) facts.push({ label: t('fact.confidence', 'confidence'), value: t(`confidence.${pdb.confidence.toLowerCase()}`, pdb.confidence) });
 
 	if (pdb.lastUpdated !== undefined) {
 		const age = relativeTime(pdb.lastUpdated, now);
-		if (age) facts.push({ label: 'updated', value: age });
+		if (age) facts.push({ label: t('fact.updated', 'updated'), value: age });
 	}
 
 	if (pdb.bestReportedTier && pdb.bestReportedTier.toLowerCase() !== tier) {
-		facts.push({ label: 'best', value: tierCfg(pdb.bestReportedTier).label });
+		facts.push({ label: t('fact.best', 'best'), value: tierCfg(pdb.bestReportedTier).label });
 	}
 
 	if (pdb.trendingTier && pdb.trendingTier.toLowerCase() !== tier) {
-		facts.push({ label: 'trending', value: tierCfg(pdb.trendingTier).label });
+		facts.push({ label: t('fact.trending', 'trending'), value: tierCfg(pdb.trendingTier).label });
 	}
 
-	if (pdb.bestSteamVersion) facts.push({ label: 'best with', value: pdb.bestSteamVersion });
+	if (pdb.bestSteamVersion) facts.push({ label: t('fact.bestWith', 'best with'), value: pdb.bestSteamVersion });
 
 	// Staleness belongs with the other facts rather than hidden in the meta
 	// line: it qualifies everything above it.
 	if (envelope.meta.stale) {
 		const age = relativeTime(envelope.meta.fetchedAt, now);
-		facts.push({ label: 'cached', value: age || 'earlier' });
+		facts.push({ label: t('fact.cached', 'cached'), value: age || t('time.earlier', 'earlier') });
 	}
 
 	return facts;
@@ -83,10 +84,10 @@ export function conflictMessage(envelope: Envelope): string | null {
 	if (!pdb || !ac) return null;
 	if (!hasAnticheatConflict(pdb.tier, ac.status)) return null;
 
-	const names = ac.anticheats.length ? ac.anticheats.join(', ') : 'Anticheat';
+	const names = ac.anticheats.length ? ac.anticheats.join(', ') : t('ac.generic', 'Anticheat');
 	const status = anticheatCfg(ac.status).label.toLowerCase();
 
-	return `Multiplayer will not run. ${names} is ${status} on Proton, so the rating above reflects singleplayer reports.`;
+	return t('conflict', 'Multiplayer will not run. {names} is {status} on Proton, so the rating above reflects singleplayer reports.', { names, status });
 }
 
 /** Colour for the score meter: the tier's own, so the two agree at a glance. */

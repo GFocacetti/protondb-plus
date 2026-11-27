@@ -8,12 +8,32 @@ does and how to install it.
 
 | Path | What lives there |
 |---|---|
-| `backend/` | Lua. Fetches ProtonDB and AreWeAntiCheatYet, caches to disk, holds the settings store and the `[patches]` entry. |
-| `frontend/` | React, running in Steam's own UI. The settings panel, its controls, and the library page watcher. |
-| `webview/` | Plain TypeScript, injected into Steam's store browser contexts. The store panel and list badges. |
-| `shared/` | Vocabulary, widget builders and the pure decision logic the other three agree on. |
+| `backend/` | Lua. Fetches ProtonDB, AreWeAntiCheatYet and the Steam store search, caches to disk, keeps the settings, finds Proton prefixes and tools, and declares the `[patches]` entry. |
+| `frontend/` | React, running in Steam's own UI (desktop and Big Picture). The settings panel, the rating in the game's bar, the library dots and cover symbols, the library filter and collections, the Proton menu entries. |
+| `webview/` | Plain TypeScript, injected into Steam's store browser views. The store panel, the list badges and the search filters. |
+| `shared/` | What the other three agree on: vocabulary, translations, settings, the widget builders and the pure decision logic. |
 | `tests/` | vitest for TypeScript, a luajit harness for the backend. |
 | `types/` | Lua type stubs for Millennium's C modules, for editor completion. |
+
+The main files:
+
+| File | Job |
+|---|---|
+| `backend/protondb.lua` | ProtonDB summaries: per-app cache (`apps.json`) and the tier index of the whole library (`tiers.json`). |
+| `backend/anticheat.lua` | The AreWeAntiCheatYet dataset, refreshed once a day. |
+| `backend/names.lua` | The Steam version of a non-Steam game, by exact name (`names.json`). |
+| `backend/proton.lua` | Proton prefixes and the installed compatibility tools, read from disk. |
+| `backend/rpc_functions.lua` | Every function the frontend and webview can call (`---@ffi`). |
+| `backend/main.lua` | Plugin entry and the `[patches]` entry for the game's stats bar. |
+| `frontend/index.tsx` | Plugin entry, settings panel, and handing settings changes to every feature. |
+| `frontend/library-stat.tsx` | The rating in the game's stats bar; opens the game's ProtonDB page. |
+| `frontend/tier-store.ts` | One tier map for dots, covers, filter and collections, filled in batches; non-Steam aliases. |
+| `frontend/library-dots.ts` | Dots in the library list and symbols on Big Picture covers. |
+| `frontend/library-filter.ts` | The ProtonDB section in the library filters, its collections, and the automatic collections. |
+| `frontend/proton-menu.tsx` | "Open Proton prefix" and "Compatibility tool" in the game's Manage menu. |
+| `frontend/library.tsx` | Fallback panel for builds where the `[patches]` entry does not apply. |
+| `webview/preload.ts`, `lists.ts`, `search-filters.ts` | Store panel, list badges, search filters. |
+| `shared/i18n.ts`, `shared/i18n/*.ts` | `t()`, plural forms, and one file per Steam language. |
 
 Each of `frontend/`, `webview/` and the root has its own `tsconfig.json`; the
 root one is only their shared base, and `tsconfig.check.json` covers `tests/`.
@@ -30,33 +50,38 @@ pnpm run build   # pack into a .star
 pnpm run dev     # watch mode: rebuilds and hot-reloads the plugin in Steam
 ```
 
-`pnpm run build` writes `<plugin id>.star` into your Millennium plugins folder (`output_path = "auto"`). `pnpm run dev` additionally restarts the backend and reloads the Steam UI on save, so changes do not need a Steam restart.
+`output_path = "dist"`, so `pnpm run build` writes the packed plugin to a file named `dist` in the project folder. Copy it into Millennium's `plugins` folder as `protondb-plus.star` and restart Steam. `pnpm run dev` additionally restarts the backend and reloads the Steam UI on save.
 
 ## Tests
 
 ```sh
-pnpm test        # TypeScript (vitest) and Lua (luajit) suites
+pnpm test        # typecheck, then the TypeScript (vitest) and Lua (luajit) suites
 pnpm run test:ts # TypeScript only
 pnpm run test:lua
 ```
 
-`pnpm test` typechecks all three TypeScript projects first, then runs both suites. The Lua suite stubs Millennium's C modules so the backend's cache and failure paths can run outside Steam. Badge placement is tested against markup copied from live Steam pages (`tests/badge-placement.test.ts`), because a wrong guess there fails silently - the rows are found and then quietly skipped. The store panel's own injection is still verified in the client rather than unit tested.
+- The Lua suite stubs Millennium's C modules (`tests/lua/harness.lua`), so the backend's cache, failure paths, name matching and Proton tool discovery run outside Steam.
+- `tests/i18n.test.ts` checks that every text key the code uses exists in every language, with the same placeholders, and that plural forms are chosen correctly. A new text needs all 22 languages in the same change.
+- Badge placement is tested against markup copied from live Steam pages (`tests/badge-placement.test.ts`), because a wrong guess there fails silently: the rows are found and then quietly skipped.
+- `vitest.config.ts` pins the locale to `en_US`, so number formatting does not depend on the machine running the tests.
+
+What runs inside Steam's own UI (the stats bar, the library filter, the menus, Big Picture) is verified in the client.
 
 ## How it works
 
-- **Backend** - Lua modules under `backend/` fetch from the [ProtonDB API](https://www.protondb.com) (`/api/v1/reports/summaries/<appId>.json`) and the [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) dataset via Millennium's HTTP client, avoiding the CORS restrictions that would block a direct browser fetch from Steam's store domain. Both sources resolve independently and merge into a single versioned payload, so one being down never hides the other.
-- **Frontend** - a webview preload script (`webview/preload.ts`) is automatically injected into Steam store page browser contexts by Millennium. It calls the Lua backend via IPC, builds the widget as native DOM elements, and injects it above the purchase cards.
-- **Library** - `frontend/library.tsx` watches the client window for a game page and inserts the panel above the play bar. It deliberately patches no route and wraps no Steam component; an earlier version wrapped the library route's component and React remounted the whole page on every pass, resetting scroll. A `[patches]` entry in `backend/main.lua` also offers the rating to Steam's own stats row as a compact stat, and the observer stands down whenever that appears - on current builds it does not, so the panel is what you see.
-- **Shared** - tier and anticheat vocabulary, the widget builders, and the pure decision logic in `shared/widget-model.ts` live in `shared/`, so every surface describes compatibility the same way.
-- **Lists** - Millennium's Lua `http` is synchronous and blocks the plugin thread, and ProtonDB has no bulk endpoint, so a list can never become one request per row. `webview/lists.ts` decorates from the disk cache on first paint - a single cache-only IPC call covers the whole visible page - then fetches on demand for whatever the user actually scrolls into view, one request at a time, capped at 40 apps per page view. Two further problems come from Steam's markup rather than from ProtonDB:
-  - **Finding the rows.** Every surface uses a different shape, and Steam is migrating the store to a single-page app whose rows carry no appid attribute at all - the wishlist and the search box's dropdown are already there. Those rows are found by following `/app/<id>/` links, but only where another game's link sits within a few levels, which is what separates a list from a mention in prose. Rows Steam marks `ds_no_flags` - promo banners and nav buttons, which carry an appid without being games - are skipped, as is any link to the page's own game.
-  - **Placing the badge.** It goes into the first text slot the row offers. A store capsule has none, so it takes a corner overlay on the artwork instead; a row that reads as a line of text - a wishlist title, a search dropdown result - takes it inline after the label.
+- **Backend.** Lua under `backend/` fetches from the [ProtonDB API](https://www.protondb.com) (`/api/v1/reports/summaries/<appId>.json`), the [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) dataset and the Steam store search through Millennium's HTTP client, which avoids the CORS restrictions a direct fetch from Steam's pages would hit. ProtonDB and anticheat resolve independently and merge into one versioned envelope, so one being down never hides the other. Millennium's Lua `http` is synchronous and blocks the plugin thread, so every batch call is small (at most 8 apps or 4 names per call) and the frontend sends one at a time.
+- **Game page.** A `[patches]` entry in `backend/main.lua` adds `LibraryProtonDBStat` to the children of Steam's own stats row in `sp.js`, so Steam renders the rating itself, in the desktop and in Big Picture. The stat is a `Focusable`, so the controller reaches it; it opens the game's ProtonDB page in the system browser on the desktop and in Steam's own browser in Big Picture. Settings reach a stat already on screen through `applyStatSettings`. `frontend/library.tsx` watches for a game page only to draw a fallback panel when the patch did not apply, and stands down as soon as the stat is there. It patches no route and wraps no Steam component: wrapping the library route once made React remount the whole page on every pass.
+- **Tiers for the whole library.** `frontend/tier-store.ts` reads the backend's tier index in one call at start, so every game known from an earlier session is coloured at once, then fetches what is missing: games on screen first, then the rest of the library in the background, then ratings older than a few days. Dots, cover symbols, the filter and the collections all read from it, and it only runs while one of them is switched on.
+- **Library list and covers.** Rows are found by structure, not class names (which differ between Steam's webpack and Vite builds): a `role="gridcell"` cell whose React props carry the appid. A desktop row has a draggable entry and gets a dot; a Big Picture cell has none, and its cover gets the symbol in a corner.
+- **Library filter.** Steam's filter class has nine filter groups; the ProtonDB selection is a tenth, checked by patching `MatchesImpl`. The section is Steam's own section component, rendered in a root of ours inside the filter area (the panel is a MobX observer whose render cannot be patched), with the React context providers above Steam's sections passed down, so the controller's focus tree includes it. Big Picture's panel has a second filter area (store tags, friends), which is skipped. When a dynamic collection is saved, the tenth group is stripped from the copy that goes to Steam's cloud and kept in `localStorage`, then restored into the collection, so a Steam client without the plugin never sees a filter it cannot read.
+- **Non-Steam games.** A shortcut's name is looked up in the Steam store search; only a result with the same simplified name is accepted. The tier store maps the shortcut's appid to that Steam appid, so every surface treats it like the Steam game.
+- **Proton tools.** `backend/proton.lua` finds a game's prefix under every Steam library folder (`libraryfolders.vdf`) and lists Valve's Protons and the tools in `compatibilitytools.d` (their `compatibilitytool.vdf`), because Steam no longer hands the tool list to JavaScript. The menu entries are inserted into Steam's MenuGroup render, in the group that holds "Hide this game".
+- **Store and lists.** The webview preload (`webview/preload.ts`) runs in the store's browser views, asks the backend over IPC and builds the panel as plain DOM above the purchase cards. `webview/lists.ts` decorates lists from the disk cache on first paint, with one cache-only call for the whole visible page, then fetches on demand what the user scrolls into view, one request at a time and at most 40 per page view. Rows are found by their appid attributes, or by `/app/<id>/` links where Steam's newer single-page markup has none; the badge goes into the row's first text slot, or onto the artwork's corner when there is no text.
+- **Shared.** Tier and anticheat vocabulary, the widget builders, the translations and the pure decision logic (`shared/widget-model.ts`, `shared/tier-filter.ts`) live in `shared/`, so every surface describes compatibility the same way.
 
 ## Releasing
 
 The release workflow fires on a `v*` tag: it runs both suites, packs a release
-`.star` (unsigned - nothing in the toolchain signs it yet), verifies the
-archive with `starlight verify`, renames it after the tag and attaches it to a
-GitHub release. Pushing to `main` separately triggers a workflow that squashes
-history to a single commit, so `main` carries no development history by
-design.
+`.star` (unsigned: nothing in the toolchain signs it yet), verifies the archive
+with `starlight verify`, renames it `protondb-plus-<tag>.star` and attaches it
+to a GitHub release.

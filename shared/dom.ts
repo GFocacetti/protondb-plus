@@ -1,4 +1,5 @@
 import type { AnticheatPayload } from './types';
+import { t } from './i18n';
 import type { Fact } from './widget-model';
 import { anticheatCfg, tierCfg } from './vocabulary';
 
@@ -37,7 +38,7 @@ export function createHeading(): HTMLElement {
 	logo.style.cssText = 'width:12px; height:12px; opacity:0.6; flex-shrink:0;';
 	logo.alt = '';
 	heading.appendChild(logo);
-	heading.appendChild(document.createTextNode('ProtonDB Compatibility'));
+	heading.appendChild(document.createTextNode(t('w.title', 'ProtonDB Compatibility')));
 	return heading;
 }
 
@@ -238,7 +239,7 @@ export function createTierChip(tier: string): HTMLElement {
 export function createScoreMeter(percent: number, color: string): HTMLElement {
 	const wrap = document.createElement('span');
 	wrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex:1; min-width:120px;';
-	wrap.title = `${percent}% of recent reports rate this game playable`;
+	wrap.title = t('w.scoreTitle', '{percent}% of recent reports rate this game playable', { percent });
 
 	const value = document.createElement('span');
 	value.style.cssText = `font-size:13px; font-weight:bold; color:${color}; font-variant-numeric:tabular-nums;`;
@@ -286,7 +287,7 @@ export function createFactsRow(facts: Fact[]): HTMLElement {
 /** The anticheat status as a self-contained tinted chip. */
 export function createAnticheatChip(ac: AnticheatPayload): HTMLElement {
 	const cfg = anticheatCfg(ac.status);
-	const names = ac.anticheats.length ? ac.anticheats.join(', ') : 'Anticheat';
+	const names = ac.anticheats.length ? ac.anticheats.join(', ') : t('ac.generic', 'Anticheat');
 
 	const chip = document.createElement('span');
 	chip.style.cssText = `

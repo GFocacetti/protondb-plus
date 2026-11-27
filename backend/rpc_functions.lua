@@ -10,6 +10,8 @@ local protondb  = require("protondb")
 local anticheat = require("anticheat")
 local settings  = require("settings")
 local cache     = require("cache")
+local proton    = require("proton")
+local names     = require("names")
 
 local ENVELOPE_VERSION = 1
 
@@ -101,6 +103,136 @@ function fetch_cached_tiers(appIds)
 end
 
 ---@ffi
+--- Every tier the plugin knows, for the library list, read in one call.
+--- Never performs HTTP. Old entries are included: the list shows them at
+--- once and refreshes them in the background with refresh_tiers.
+--- @return string JSON { v, now, tiers = { [appid] = [tier, fetchedAt] } }
+function get_tier_index()
+    local ok, index = pcall(protondb.tier_index)
+    if not ok then
+        logger:error("get_tier_index raised: " .. tostring(index))
+        index = {}
+    end
+    local ok_encode, encoded = pcall(json.encode, { v = ENVELOPE_VERSION, now = os.time(), tiers = index })
+    return ok_encode and encoded or ('{"v":1,"now":' .. os.time() .. ',"tiers":{}}')
+end
+
+---@ffi
+--- Fetches the tiers of a small batch of apps from ProtonDB in one call.
+--- @param appIds string JSON array of appids
+--- @return string JSON { v, tiers = { [appid] = tier } } ("" = no entry)
+function refresh_tiers(appIds)
+    local ok, ids = pcall(json.decode, appIds)
+    if not ok or type(ids) ~= "table" then
+        logger:warn("refresh_tiers: could not decode appIds")
+        return json.encode({ v = ENVELOPE_VERSION, tiers = {} })
+    end
+    -- At most 8 per call: HTTP blocks every other backend call meanwhile
+    local batch = {}
+    for i = 1, math.min(#ids, 8) do batch[i] = ids[i] end
+
+    local got, tiers = pcall(protondb.refresh_tiers, batch)
+    if not got then
+        logger:error("refresh_tiers raised: " .. tostring(tiers))
+        tiers = {}
+    end
+    local ok_encode, encoded = pcall(json.encode, { v = ENVELOPE_VERSION, tiers = tiers })
+    return ok_encode and encoded or '{"v":1,"tiers":{}}'
+end
+
+---@ffi
+--- What the store search filters need for a page of results, in one call:
+--- the known ProtonDB tiers (from the index, no HTTP) and the anticheat
+--- statuses. Apps missing from "tiers" are fetched with refresh_tiers.
+--- @param appIds string JSON array of appids
+--- @return string JSON { v, tiers = { [appid] = tier }, anticheat = { [appid] = status } }
+function search_info(appIds)
+    local ok, ids = pcall(json.decode, appIds)
+    if not ok or type(ids) ~= "table" then
+        logger:warn("search_info: could not decode appIds")
+        return json.encode({ v = ENVELOPE_VERSION, tiers = {}, anticheat = {} })
+    end
+
+    local got_t, tiers = pcall(protondb.known_tiers, ids)
+    if not got_t then
+        logger:error("search_info: tiers raised: " .. tostring(tiers))
+        tiers = {}
+    end
+    local got_a, statuses = pcall(anticheat.statuses, ids)
+    if not got_a then
+        logger:error("search_info: anticheat raised: " .. tostring(statuses))
+        statuses = {}
+    end
+
+    local ok_encode, encoded = pcall(json.encode, { v = ENVELOPE_VERSION, tiers = tiers, anticheat = statuses })
+    return ok_encode and encoded or '{"v":1,"tiers":{},"anticheat":{}}'
+end
+
+--- Decodes a JSON array of names, runs fn on it and encodes { v, names = { [name] = { id, name } | false } }
+local function name_call(label, raw, fn, limit)
+    local ok, list = pcall(json.decode, raw)
+    if not ok or type(list) ~= "table" then
+        logger:warn(label .. ": could not decode names")
+        return '{"v":1,"names":{}}'
+    end
+    if limit then
+        local batch = {}
+        for i = 1, math.min(#list, limit) do batch[i] = list[i] end
+        list = batch
+    end
+    local got, found = pcall(fn, list)
+    if not got then
+        logger:error(label .. " raised: " .. tostring(found))
+        found = {}
+    end
+    local ok_encode, encoded = pcall(json.encode, { v = ENVELOPE_VERSION, names = found })
+    return ok_encode and encoded or '{"v":1,"names":{}}'
+end
+
+---@ffi
+--- The Steam versions already known for non-Steam games, by name. No HTTP.
+--- @param list string JSON array of game names
+--- @return string JSON { v, names = { [name] = { id, name } | false } }; names not looked up yet are left out
+function known_names(list)
+    return name_call("known_names", list, names.known)
+end
+
+---@ffi
+--- Looks up the Steam version of a few non-Steam games by name in the Steam store.
+--- @param list string JSON array of game names (at most 4 are looked up per call: HTTP blocks the backend)
+--- @return string JSON as known_names; a name whose search failed is left out
+function resolve_names(list)
+    return name_call("resolve_names", list, names.resolve, 4)
+end
+
+---@ffi
+--- The game's Proton prefix folder, for "Open Proton prefix" in its menu.
+--- @param appId string|number
+--- @return string path, or "" when the game has none yet
+function proton_prefix(appId)
+    local ok, path = pcall(proton.prefix, appId)
+    if not ok then
+        logger:error("proton_prefix raised: " .. tostring(path))
+        return ""
+    end
+    return path
+end
+
+---@ffi
+--- The installed compatibility tools, for the game menu's quick choice.
+--- @return string JSON array of { name, display, custom }
+function compat_tools()
+    local ok, tools = pcall(proton.tools)
+    if not ok then
+        logger:error("compat_tools raised: " .. tostring(tools))
+        tools = {}
+    end
+    if #tools == 0 then return "[]" end
+    local ok_encode, encoded = pcall(json.encode, tools)
+    return ok_encode and encoded or "[]"
+end
+
+---@ffi
 --- Lets the client frontend write into Millennium's plugin log panel.
 ---
 --- The frontend's console.log goes to Steam's own JS console, which the Logs
@@ -150,7 +282,7 @@ end
 --- @return string report JSON
 function clear_cache()
     local removed = {}
-    for _, name in ipairs({ "apps.json", "anticheat.json" }) do
+    for _, name in ipairs({ "apps.json", "tiers.json", "anticheat.json" }) do
         if cache.remove(name) then removed[#removed + 1] = name end
     end
 
@@ -164,7 +296,9 @@ end
 --- What the plugin currently holds, for the settings panel.
 --- @return string summary JSON
 function cache_summary()
-    local apps = cache.read("apps.json") or {}
+    -- The tier index covers every game ever rated; apps.json only the
+    -- most recent full summaries.
+    local apps = cache.read("tiers.json") or cache.read("apps.json") or {}
     local ac   = cache.read("anticheat.json")
 
     local app_count = 0

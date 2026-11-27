@@ -9,7 +9,7 @@ local URL        = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAnt
 local INDEX_FILE = "anticheat.json"
 local TTL        = 86400 -- 24 hours
 local RETRY_COOLDOWN = 900 -- 15 minutes
-local USER_AGENT = "ProtonDB-Millennium-Plugin/1.0"
+local USER_AGENT = "ProtonDB-Plus/1.0"
 
 --- Collapses the full AWACY document (roughly 469 KB, 1167 entries) into a
 --- lookup keyed by Steam appid, keeping only the fields the widget renders.
@@ -123,6 +123,29 @@ function M.get(appId, force)
     cache.write(INDEX_FILE, { fetchedAt = now, index = index })
 
     return index[appId], false, nil, now
+end
+
+--- The anticheat status of many apps at once, for list surfaces such as
+--- store search. Downloads the index only when it is missing or older than a
+--- day (one request for every game), never once per app.
+--- @param appIds table array of appid strings
+--- @return table map of appId -> status, only for apps the index lists
+function M.statuses(appIds)
+    local stored = cache.read(INDEX_FILE)
+    local now    = os.time()
+    if not (stored and stored.fetchedAt and (now - stored.fetchedAt) < TTL) then
+        M.get(tostring(appIds[1] or "0"), false)
+        stored = cache.read(INDEX_FILE)
+    end
+
+    local out = {}
+    for _, raw in ipairs(appIds) do
+        local entry = lookup(stored, tostring(raw))
+        if type(entry) == "table" and type(entry.status) == "string" then
+            out[tostring(raw)] = entry.status
+        end
+    end
+    return out
 end
 
 return M
