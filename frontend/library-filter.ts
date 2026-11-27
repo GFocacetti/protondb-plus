@@ -18,12 +18,13 @@
  *   - Automatic collections (their own setting): "ProtonDB: <tier>", one per tier, made with Steam's own
  *     NewUnsavedCollection + Save when the setting is switched on, deleted when it is switched off.
  */
-import { beforePatch, afterPatch, findModuleByExport } from 'millennium';
+import { beforePatch, afterPatch, findClassModule, findModuleByExport } from 'millennium';
 import type { Settings } from '../shared/settings';
 import { tierCfg } from '../shared/vocabulary';
 import { t } from '../shared/i18n';
 import { clientDocument } from './library';
 import { onTiers, tierOf, useTiers } from './tier-store';
+import { fiberOf, providersAbove, withProviders } from './react-host';
 import { FILTER_OPTIONS, isFilterOption as isOption, passesSelection } from '../shared/tier-filter';
 
 const GROUP = 9;
@@ -181,15 +182,31 @@ function registerTokens(): void {
 	}
 }
 
-const CSS = `
-.FilterArea .${BUCKET_CLASS} { order: 99; }
-.WideFormat .FilterArea:has(.${BUCKET_CLASS}) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-`;
-
-function fiberOf(el: Element): any {
-	const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
-	return key ? (el as any)[key] : null;
+/**
+ * The class names of the filter panel. The stable client also puts readable names ("FilterArea") on its elements; the
+ * Vite client (the beta) has only the generated ones, so they come from Steam's class map, with the readable names
+ * as the fallback.
+ */
+let panelClasses: { area: string; bucket: string; wide: string } | null = null;
+function classes(): { area: string; bucket: string; wide: string } {
+	if (panelClasses) return panelClasses;
+	let found: any;
+	try {
+		found = findClassModule((m: any) => typeof m?.FilterArea === 'string' && typeof m?.FilterBucket === 'string');
+	} catch {
+		found = null;
+	}
+	if (!found) return { area: 'FilterArea', bucket: 'FilterBucket', wide: 'WideFormat' };
+	return (panelClasses = { area: found.FilterArea, bucket: found.FilterBucket, wide: found.WideFormat ?? 'WideFormat' });
 }
+
+const css = (): string => {
+	const c = classes();
+	return `
+.${c.area} .${BUCKET_CLASS} { order: 99; }
+.${c.wide} .${c.area}:has(.${BUCKET_CLASS}) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+`;
+};
 
 /** Steam's section component and the props of one of its sections, from a section on screen */
 function steamSection(bucket: Element): { Section: any; props: any } | null {
@@ -209,37 +226,25 @@ function steamSection(bucket: Element): { Section: any; props: any } | null {
  * outside the first's parent, so `parent.querySelector` finds the first one from it.
  */
 function primaryAreas(doc: Document): HTMLElement[] {
-	return Array.from(doc.querySelectorAll<HTMLElement>('.FilterArea')).filter(
-		area => area.parentElement?.querySelector('.FilterArea') === area,
+	const area = `.${classes().area}`;
+	return Array.from(doc.querySelectorAll<HTMLElement>(area)).filter(
+		el => el.parentElement?.querySelector(area) === el,
 	);
 }
 
 /**
- * The React context providers above a Steam section, outermost first, with their values.
- *
- * The section is rendered in a root of its own, which on its own would see none of Steam's contexts. In Big Picture
- * that leaves its boxes outside the controller's focus tree, so the D-pad skips them. Providing the same values the
- * sections next to it see puts the boxes into that tree, like Steam's own sections.
+ * The context providers the Steam sections beside ours see, so the controller's focus tree includes our boxes (see
+ * ./react-host). Taken from above Steam's section component, not inside it.
  */
-function providersAbove(bucket: Element, sectionProps: any): Array<{ type: any; value: any }> {
-	const found: Array<{ type: any; value: any }> = [];
-	// Start above the section itself: the providers inside it belong to that section (its own focus node among them),
-	// and taking those would put this section inside Steam's instead of beside it
+function sectionProviders(bucket: Element, sectionProps: any): Array<{ type: any; value: any }> {
 	let fiber = fiberOf(bucket);
 	while (fiber && fiber.memoizedProps !== sectionProps) fiber = fiber.return;
-	for (fiber = fiber?.return; fiber; fiber = fiber.return) {
-		const type = fiber.type;
-		// React 18: a provider's type is { $$typeof, _context }; React 19: the context itself, which has Provider
-		if (type && typeof type === 'object' && (type._context || type.Provider === type) && fiber.memoizedProps && 'value' in fiber.memoizedProps) {
-			found.push({ type, value: fiber.memoizedProps.value });
-		}
-	}
-	return found.reverse();
+	return fiber ? providersAbove(fiber) : [];
 }
 
 function renderSection(area: HTMLElement): void {
 	const doc = area.ownerDocument;
-	const bucket = Array.from(area.children).find(child => child.classList.contains('FilterBucket'));
+	const bucket = Array.from(area.children).find(child => child.classList.contains(classes().bucket));
 	const found = bucket && steamSection(bucket);
 	if (!found) return;
 	const { Section, props } = found;
@@ -256,7 +261,7 @@ function renderSection(area: HTMLElement): void {
 	if (!doc.getElementById(STYLE_ID)) {
 		const style = doc.createElement('style');
 		style.id = STYLE_ID;
-		style.textContent = CSS;
+		style.textContent = css();
 		doc.head.appendChild(style);
 	}
 
@@ -268,7 +273,7 @@ function renderSection(area: HTMLElement): void {
 		roots.set(host, entry);
 	}
 	entry.filter = props.appFilter;
-	let element = React.createElement(Section, {
+	const element = React.createElement(Section, {
 		appFilter: props.appFilter,
 		fnOnChange: props.fnOnChange,
 		label: 'ProtonDB', // the site's name, the same in every language
@@ -276,9 +281,7 @@ function renderSection(area: HTMLElement): void {
 		className: BUCKET_CLASS,
 		options: FILTER_OPTIONS.map(option => ({ name: `${TOKEN_PREFIX}${option}`, option })),
 	});
-	const providers = providersAbove(bucket, props);
-	for (let i = providers.length - 1; i >= 0; i--) element = React.createElement(providers[i].type, { value: providers[i].value }, element);
-	entry.root.render(element);
+	entry.root.render(withProviders(element, sectionProviders(bucket, props)));
 }
 
 function unmount(host: HTMLElement): void {
@@ -305,7 +308,7 @@ function scan(): void {
 			const Ctor = (doc.defaultView as any)?.MutationObserver ?? MutationObserver;
 			// Cheap on every change: only a filter area without its section is worth a scan
 			observer = new Ctor(() => {
-				if (doc.getElementsByClassName('FilterArea').length && primaryAreas(doc).length > doc.getElementsByClassName(HOST_CLASS).length) scan();
+				if (doc.getElementsByClassName(classes().area).length && primaryAreas(doc).length > doc.getElementsByClassName(HOST_CLASS).length) scan();
 			});
 			observer!.observe(doc.body, { childList: true, subtree: true });
 		} catch {

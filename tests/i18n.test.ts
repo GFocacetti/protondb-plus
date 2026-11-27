@@ -34,7 +34,8 @@ function dynamicKeys(): string[] {
 	return [
 		...Object.keys(TIER_CONFIG).map(tier => `tierdesc.${tier}`),
 		...Object.keys(ANTICHEAT_CONFIG).map(status => `ac.${status}`),
-		'confidence.high', 'confidence.medium', 'confidence.low',
+		// ProtonDB's own confidence values
+		...['strong', 'good', 'moderate', 'low', 'inadequate'].map(level => `confidence.${level}`),
 	];
 }
 

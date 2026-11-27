@@ -10,6 +10,7 @@ import { applyProtonSettings } from './proton-menu';
 import { applyFilterSettings } from './library-filter';
 import { applyNonSteamSettings } from './tier-store';
 import { applyStatSettings } from './library-stat';
+import { installStatHost } from './stat-host';
 import { t } from '../shared/i18n';
 import { tierCfg } from '../shared/vocabulary';
 import { loadSettings } from '../shared/settings';
@@ -187,6 +188,8 @@ export default definePlugin(() => {
 	// Observes the client's library DOM; deliberately patches no route and
 	// wraps no Steam component. See the note in ./library.tsx for why.
 	installLibraryWidget();
+	// The stat in the game bar on Steam builds the [patches] entry does not reach (Vite)
+	installStatHost();
 	void loadSettings().then(settings => {
 		applyNonSteamSettings(settings);
 		applyStatSettings(settings);

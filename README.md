@@ -106,7 +106,7 @@ Everything is cached on your PC, in `<Steam>/config/protondb-plus/` for the pack
 
 - ProtonDB's public API gives the summary only (tier, score, counts and a few more fields), not the players' reports. Their notes, launch options included, are on the game's ProtonDB page, one click away from the library.
 - Steam does not show the ProtonDB filter among the "Selected filters" of its save dialog or in a collection's header chips, even though the filter applies.
-- Tested on Linux (CachyOS), on Steam's stable client, desktop and Big Picture. Windows has not been tested yet.
+- Tested on Linux (CachyOS) with Steam's stable client and on Windows with Steam's beta client, desktop and Big Picture. The Proton tools are Linux only.
 
 ---
 

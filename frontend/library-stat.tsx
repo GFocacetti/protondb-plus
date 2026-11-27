@@ -170,20 +170,27 @@ export function LibraryProtonDBStat(props: any): any {
 	return (
 		<Focusable
 			className={[classes.GameStat, NATIVE_STAT_CLASS].filter(Boolean).join(' ')}
-			// Room for Big Picture's focus ring on both sides, without moving the text: the margin takes back the padding
-			style={{ cursor: 'pointer', padding: '0 8px', margin: '0 -8px' }}
+			// Steam's own spacing (GameStat and GameStatRight), so the text lines up with the other stats; only on the
+			// right a little more, for Big Picture's focus ring, taken back by the margin so the next stat stays put
+			style={{ cursor: 'pointer', paddingRight: '12px', marginRight: '-6px' }}
+			// The stable client gives a stat no padding of its own (the beta gives 6px): there the focus ring would touch
+			// the text on the left too, so the same room is added, again taken back by the margin
+			ref={(el: HTMLElement | null) => {
+				if (!el || el.ownerDocument.defaultView?.getComputedStyle(el).paddingLeft !== '0px') return;
+				el.style.paddingLeft = '6px';
+				el.style.marginLeft = '-6px';
+			}}
 			title={`${tooltip(envelope, steamName)} · ${view}`}
 			onActivate={openPage}
 			onClick={openPage}
 			onOKActionDescription={view}
 		>
-			<div className={classes.GameStatIcon} style={{ color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-				{cfg.icon}
-			</div>
-			<div>
+			<div className={classes.GameStatRight}>
 				<div className={classes.PlayBarLabel}>ProtonDB</div>
-				<div className={classes.PlayBarDetailLabel} style={{ color, fontWeight: 'bold' }}>
-					{blocked ? `${cfg.label} ⚠` : cfg.label}
+				{/* The tier's symbol on the tier's line, starting under the label's first letter (user's choice) */}
+				<div className={classes.PlayBarDetailLabel} style={{ color, fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '5px' }}>
+					<span style={{ display: 'inline-flex', width: '1em', justifyContent: 'center', lineHeight: 1 }}>{cfg.icon}</span>
+					<span>{blocked ? `${cfg.label} ⚠` : cfg.label}</span>
 				</div>
 			</div>
 		</Focusable>

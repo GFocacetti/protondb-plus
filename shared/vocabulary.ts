@@ -21,7 +21,7 @@ export const TIER_CONFIG: Record<string, TierStyle> = {
 };
 
 export const CONFIDENCE_COLORS: Record<string, string> = {
-	high: '#4caf50', medium: '#cfb53b', low: '#ff4444',
+	strong: '#4caf50', good: '#8bc34a', moderate: '#cfb53b', low: '#ff9800', inadequate: '#ff4444',
 };
 
 export interface AnticheatStyle {
