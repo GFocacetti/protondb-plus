@@ -43,7 +43,7 @@ root one is only their shared base, and `tsconfig.check.json` covers `tests/`.
 
 ## Building from source
 
-Requires [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io). The plugin is compiled by [starlight](https://docs.steambrew.app/plugins/), Millennium's plugin compiler, driven by `millennium.toml`.
+Requires [Node.js](https://nodejs.org) and [pnpm](https://pnpm.io). The plugin is compiled by [starlight](https://docs.steambrew.app/plugins/), the plugin compiler of Millennium (which Redline is based on), driven by `millennium.toml`.
 
 ```sh
 pnpm install
@@ -52,7 +52,7 @@ pnpm run build   # pack into a .star
 pnpm run dev     # watch mode: rebuilds and hot-reloads the plugin in Steam
 ```
 
-`output_path = "dist"`, so `pnpm run build` writes the packed plugin to a file named `dist` in the project folder. Copy it into Millennium's `plugins` folder as `protondb-plus.star` and restart Steam. `pnpm run dev` additionally restarts the backend and reloads the Steam UI on save.
+`output_path = "dist"`, so `pnpm run build` writes the packed plugin to a file named `dist` in the project folder. Copy it into Redline's `plugins` folder (`<Steam>/redline/plugins`) as `protondb-plus.star` and restart Steam. `pnpm run dev` additionally restarts the backend and reloads the Steam UI on save.
 
 ## Tests
 

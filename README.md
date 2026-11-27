@@ -1,6 +1,8 @@
 # ProtonDB+
 
-A [Millennium](https://github.com/SteamClientHomebrew/Millennium) plugin that brings [ProtonDB](https://www.protondb.com) ratings, anticheat status and a few Linux tools into the Steam client: store, library and Big Picture. One plugin instead of four.
+A [Redline](https://github.com/GFocacetti/redline) plugin that brings [ProtonDB](https://www.protondb.com) ratings, anticheat status and a few Linux tools into the Steam client: store, library and Big Picture. One plugin instead of four.
+
+ProtonDB+ is not affiliated with ProtonDB: it shows the data ProtonDB publishes.
 
 ProtonDB+ starts from [ProtonDB for Millennium](https://github.com/unicxrn/protondb-millennium) by unicxrn and folds in what other plugins did separately: the store search filters of Are We Linux Yet, the Proton prefix entry of Proton Prefix Browser, and library dots and filters in the spirit of ProtonDB Library Badges. Everything it adds can be switched off on its own.
 
@@ -59,7 +61,7 @@ Every text follows Steam's language: English, Bulgarian, Chinese (Simplified and
 
 ## Settings
 
-Open the plugin's settings from its card in the **Plugins** page of Millennium's settings (the gear button). Each switch takes effect straight away, with no restart; store pages pick the change up from the next page you open:
+Open the plugin's settings from its card in Redline's **Plugins** page (the gear button). Each switch takes effect straight away, with no restart; store pages pick the change up from the next page you open:
 
 | Setting | Default |
 |---|---|
@@ -82,11 +84,13 @@ The same page shows what the cache holds and can clear it.
 
 ## Installation
 
-1. Install [Millennium](https://github.com/SteamClientHomebrew/Millennium).
-2. Put `protondb-plus.star` in Millennium's `plugins` folder. A `.star` is one packed file: there is nothing to extract.
-3. Enable **ProtonDB+** in Millennium's Plugins page and restart Steam.
+1. Install [Redline](https://github.com/GFocacetti/redline).
+2. In Redline's **Plugins** page, open the **Store** tab and install **ProtonDB+**.
+3. Switch it on and restart Steam.
 
-If you used any of the plugins ProtonDB+ replaces (ProtonDB for Millennium, Are We Linux Yet, ProtonDB Library Badges, Proton Prefix Browser), disable them, or the same things show up twice.
+Without the store: download `protondb-plus.star` from this repository's releases and put it in Redline's `plugins` folder (`<Steam>/redline/plugins`). A `.star` is one packed file: there is nothing to extract.
+
+If you used any of the plugins ProtonDB+ replaces (ProtonDB for Millennium, Are We Linux Yet, ProtonDB Library Badges, ProtonDB Status, Proton Prefix Browser), switch them off, or the same things show up twice.
 
 To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -116,7 +120,8 @@ Everything is cached on your PC, in `<Steam>/config/protondb-plus/` for the pack
 - Are We Linux Yet by Riley Thompson: the store search filters (MIT).
 - Proton Prefix Browser by EvilNick2: opening the Proton prefix (MIT).
 - The library dots and filter section were written anew, after the idea of ProtonDB Library Badges.
-- Data from [ProtonDB](https://www.protondb.com) and [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet). Built with [Millennium](https://github.com/SteamClientHomebrew/Millennium).
+- Data from [ProtonDB](https://www.protondb.com) and [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet).
+- Built on [Millennium](https://github.com/SteamClientHomebrew/Millennium)'s plugin format and tools, which Redline is based on.
 
 ## License
 
