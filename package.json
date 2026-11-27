@@ -21,7 +21,7 @@
 	"name": "protondb-plus",
 	"version": "1.0.0",
 	"description": "ProtonDB ratings, anticheat status and Linux tools for Steam",
-	"author": "Giuseppe Focacetti",
+	"author": "GFocacetti",
 	"license": "MIT",
 	"packageManager": "pnpm@10.32.1"
 }
