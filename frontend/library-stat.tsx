@@ -160,7 +160,7 @@ export function LibraryProtonDBStat(props: any): any {
 			const bigPicture = (window as any).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
 			const inBigPicture = !!bigPicture?.BrowserWindow?.document?.querySelector?.(`.${NATIVE_STAT_CLASS}`);
 			if (inBigPicture && typeof bigPicture.NavigateToSteamWeb === 'function') bigPicture.NavigateToSteamWeb(url);
-			else SteamClient.URL.ExecuteSteamURL(`steam://openurl_external/${url}`);
+			else (SteamClient.URL as any).ExecuteSteamURL(`steam://openurl_external/${url}`);
 		} catch {
 			/* nothing to open with */
 		}

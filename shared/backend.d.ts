@@ -41,6 +41,41 @@ declare global {
 
 		/** What the cache holds: `{ apps, indexed, fetchedAt }` as JSON. */
 		cache_summary(): Promise<string>;
+
+		/** Every known tier, no HTTP: `{ v, now, tiers: { [appid]: [tier, fetchedAt] } }` as JSON. */
+		get_tier_index(): Promise<string>;
+
+		/**
+		 * Fetches the tiers of a small batch of apps (at most 8): `{ v, tiers: { [appid]: tier } }` as JSON.
+		 * @param appIds JSON-encoded array of appid strings
+		 */
+		refresh_tiers(appIds: string): Promise<string>;
+
+		/**
+		 * Known tiers and anticheat statuses for a page of search results, no HTTP:
+		 * `{ v, tiers, anticheat }` as JSON.
+		 * @param appIds JSON-encoded array of appid strings
+		 */
+		search_info(appIds: string): Promise<string>;
+
+		/**
+		 * The Steam versions already known for non-Steam games, no HTTP:
+		 * `{ v, names: { [name]: { id, name } | false } }` as JSON.
+		 * @param names JSON-encoded array of game names
+		 */
+		known_names(names: string): Promise<string>;
+
+		/**
+		 * Looks up a few non-Steam games (at most 4) by name in the Steam store; same reply as known_names.
+		 * @param names JSON-encoded array of game names
+		 */
+		resolve_names(names: string): Promise<string>;
+
+		/** The game's Proton prefix folder, or "" when it has none yet. */
+		proton_prefix(appId: string | number): Promise<string>;
+
+		/** The installed compatibility tools: JSON array of `{ name, display, custom }`. */
+		compat_tools(): Promise<string>;
 	};
 }
 
