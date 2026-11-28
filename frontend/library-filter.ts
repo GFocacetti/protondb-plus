@@ -18,7 +18,7 @@
  *   - Automatic collections (their own setting): "ProtonDB: <tier>", one per tier, made with Steam's own
  *     NewUnsavedCollection + Save when the setting is switched on, deleted when it is switched off.
  */
-import { beforePatch, afterPatch, findClassModule, findModuleByExport } from 'millennium';
+import { beforePatch, afterPatch, findClassModule } from 'millennium';
 import type { Settings } from '../shared/settings';
 import { tierCfg } from '../shared/vocabulary';
 import { t } from '../shared/i18n';
@@ -34,8 +34,6 @@ const HOST_CLASS = 'protondb-plus-bucket-host';
 const STYLE_ID = 'protondb-plus-filter-style';
 const TOKEN_PREFIX = 'PDBP_';
 const SCAN_MS = 1000;
-/** How long a selection noted by the panel's save button waits for the new collection to be stored */
-const PENDING_MS = 15000;
 /** Which automatic collection was made for which tier, by collection id */
 const AUTO_KEY = 'protondb-plus:auto-collections';
 /** The tiers that get an automatic collection, in the order they are made */
@@ -55,7 +53,6 @@ let patches: Patch[] = [];
 let timer: any = null;
 let refreshTimer: any = null;
 let stopTiers: (() => void) | null = null;
-let pending: { tiers: string[]; at: number } | null = null;
 let observedDoc: Document | null = null;
 let observer: MutationObserver | null = null;
 const roots = new Map<HTMLElement, { root: any; filter: any }>();
@@ -151,15 +148,13 @@ function onStore(value: any): any {
 
 	const stored = readStored();
 	let tiers: string[] | null = groups.length > GROUP ? (groups[GROUP]?.rgOptions ?? []).filter(isOption) : null;
-	// A collection just made from the panel: its filter was copied without the group
-	if (tiers === null && pending && Date.now() - pending.at < PENDING_MS && !(id in stored)) tiers = pending.tiers;
-	// The same without the panel's class (the beta): a collection not in the user's list yet is being made now
+	// A collection just made from the panel (its Save button): not in the user's list yet, and its filter was copied
+	// without the group
 	if (tiers === null && !(id in stored) && !(window as any).collectionStore?.userCollections?.some((c: any) => c?.id === id)) {
 		const fromPanel = panelTiers(groups);
 		if (fromPanel.length) tiers = fromPanel;
 	}
 	if (tiers !== null) {
-		pending = null;
 		if (tiers.length) stored[id] = tiers;
 		else delete stored[id];
 		writeStored(stored);
@@ -380,18 +375,9 @@ function install(): boolean {
 			}
 		}),
 	);
-	const panel = findModuleByExport((e: any) => e?.prototype?.OnSaveClick && e?.prototype?.GetGenreOptions);
-	const Panel = Object.values(panel ?? {}).find((e: any) => e?.prototype?.OnSaveClick) as any;
-	// Only the stable client lets the panel's class be reached; on the Vite client (the beta) a new collection is
-	// matched to the panel it comes from when it is stored (onStore, panelTiers)
-	if (Panel) {
-		patches.push(
-			beforePatch(Panel.prototype, 'OnSaveClick', function (this: any) {
-				const tiers = selectedIn(this?.props?.appFilter);
-				pending = tiers.length ? { tiers, at: Date.now() } : null;
-			}),
-		);
-	}
+	// The panel's Save button is not patched: Steam binds it to each panel (on the stable client its class has only
+	// a getter for it, and patching that throws), and the Vite client (the beta) keeps the class to itself. A new
+	// collection is matched to the panel it comes from when it is stored instead (onStore, panelTiers).
 	return true;
 }
 
@@ -532,7 +518,6 @@ export function applyFilterSettings(settings: Settings): void {
 		for (const host of Array.from(roots.keys())) unmount(host);
 		for (const patch of patches) patch.unpatch();
 		patches = [];
-		pending = null;
 	}
 
 	if (enabled && section !== wantSection) {
