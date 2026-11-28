@@ -33,6 +33,11 @@ local function on_frontend_loaded() end
 --- export with `||(()=>null)`, so a missing or renamed export renders nothing
 --- rather than throwing inside Steam's render tree.
 ---
+--- The stat is reached through window.ProtonDBPlus, not #{{self}}: that macro
+--- becomes window.PLUGIN_LIST['protondb-plus'], and its `]` inside the
+--- children array stops other plugins' finds that scan the row with `[^\]]*`
+--- (Size on Disk's does), so their stat was dropped.
+---
 --- Capture groups belong to `match`, not to `find`. A transform may only
 --- rewrite what its own match captured, so a `\1` referring to a group in
 --- `find` has nothing to resolve against and the whole transform is dropped.
@@ -46,7 +51,7 @@ local function get_patches()
             transforms = {
                 {
                     match   = [[\(0,(\w+)\.jsxs\)\("div",\{className:(\w+)\(\)\.GameStatsSection,children:\[]],
-                    replace = [[(0,\1.jsxs)("div",{className:\2().GameStatsSection,children:[(0,\1.jsx)(#{{self}}?.LibraryProtonDBStat||(()=>null),{...this.props}),]],
+                    replace = [[(0,\1.jsxs)("div",{className:\2().GameStatsSection,children:[(0,\1.jsx)(window.ProtonDBPlus?.LibraryProtonDBStat||(()=>null),{...this.props}),]],
                 },
             },
         },

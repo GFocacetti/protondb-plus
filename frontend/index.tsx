@@ -15,9 +15,12 @@ import { t } from '../shared/i18n';
 import { tierCfg } from '../shared/vocabulary';
 import { loadSettings } from '../shared/settings';
 
-// Re-exported so Millennium's #{{self}} macro can reach it: the [patches]
-// entry in backend/main.lua appends a call to this into Steam's own stats row.
-export { LibraryProtonDBStat } from './library-stat';
+import { LibraryProtonDBStat } from './library-stat';
+
+// The [patches] entry in backend/main.lua adds a call to this into Steam's own
+// stats row, through this global (see there why not #{{self}}).
+(window as any).ProtonDBPlus = { LibraryProtonDBStat };
+export { LibraryProtonDBStat };
 
 interface CacheSummary {
 	apps: number;
