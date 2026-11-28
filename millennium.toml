@@ -1,7 +1,7 @@
 [plugin]
 id = "protondb-plus"
 name = "ProtonDB+"
-version = "1.0.2"
+version = "1.0.3"
 author = "GFocacetti"
 description = "ProtonDB ratings, anticheat status and Linux tools across the Steam store and library: one plugin instead of four."
 
