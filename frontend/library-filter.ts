@@ -125,6 +125,22 @@ function restoreCollections(): void {
 }
 
 /**
+ * The ProtonDB part of the panel on screen a new collection was made from (its Save button): the collection gets a
+ * copy of the panel's filter with Steam's groups only. The copy may differ in the play state and feature groups
+ * (1, 2), which Steam's panel can lock; every other group must match.
+ */
+function panelTiers(groups: any[]): string[] {
+	const key = (list: any[]): string =>
+		JSON.stringify(list.slice(0, GROUP).map((g: any, i: number) => (i === 1 || i === 2 ? null : g?.rgOptions ?? null)));
+	const wanted = key(groups);
+	for (const { filter } of roots.values()) {
+		const tiers = selectedIn(filter);
+		if (tiers.length && key(filter?.m_filterSpec?.filterGroups ?? []) === wanted) return tiers;
+	}
+	return [];
+}
+
+/**
  * A collection on its way to Steam's cloud: keeps its ProtonDB part here and hands Steam a copy without it.
  * Returns what Steam should store.
  */
@@ -137,6 +153,11 @@ function onStore(value: any): any {
 	let tiers: string[] | null = groups.length > GROUP ? (groups[GROUP]?.rgOptions ?? []).filter(isOption) : null;
 	// A collection just made from the panel: its filter was copied without the group
 	if (tiers === null && pending && Date.now() - pending.at < PENDING_MS && !(id in stored)) tiers = pending.tiers;
+	// The same without the panel's class (the beta): a collection not in the user's list yet is being made now
+	if (tiers === null && !(id in stored) && !(window as any).collectionStore?.userCollections?.some((c: any) => c?.id === id)) {
+		const fromPanel = panelTiers(groups);
+		if (fromPanel.length) tiers = fromPanel;
+	}
 	if (tiers !== null) {
 		pending = null;
 		if (tiers.length) stored[id] = tiers;
@@ -361,6 +382,8 @@ function install(): boolean {
 	);
 	const panel = findModuleByExport((e: any) => e?.prototype?.OnSaveClick && e?.prototype?.GetGenreOptions);
 	const Panel = Object.values(panel ?? {}).find((e: any) => e?.prototype?.OnSaveClick) as any;
+	// Only the stable client lets the panel's class be reached; on the Vite client (the beta) a new collection is
+	// matched to the panel it comes from when it is stored (onStore, panelTiers)
 	if (Panel) {
 		patches.push(
 			beforePatch(Panel.prototype, 'OnSaveClick', function (this: any) {
@@ -368,8 +391,6 @@ function install(): boolean {
 				pending = tiers.length ? { tiers, at: Date.now() } : null;
 			}),
 		);
-	} else {
-		console.warn('[protondb] filter panel not found: new dynamic collections will not keep the ProtonDB part');
 	}
 	return true;
 }
