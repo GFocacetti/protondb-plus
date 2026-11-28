@@ -55,8 +55,13 @@ interface Row {
 	cover: boolean;
 }
 
+/** A desktop entry taller than this is a cover in the library's grid (shelves, collections), not a list row (~30px) */
+const COVER_MIN_HEIGHT = 60;
+
 /**
- * Game-list rows: a grid cell with a draggable entry (collection headers and others have none). Big Picture's grid
+ * Game-list rows: a grid cell with a draggable entry (collection headers and others have none). The desktop library's
+ * grid (home shelves, collections) uses the same draggable entries for covers: those get the symbol in the cover's
+ * corner, laid over it, since a dot put in front would push the cover down onto the text below. Big Picture's grid
  * cells have no draggable entry; there a cell is a game's cover when it holds an image and the components above that
  * image carry an appid (collection tiles carry none). The symbol goes in the box around the image's own container.
  */
@@ -66,7 +71,7 @@ function rows(doc: Document): Row[] {
 		const entry = cell.querySelector<HTMLElement>('[draggable="true"]');
 		if (entry) {
 			const appId = listOn ? appIdOf(cell) : null;
-			if (appId) found.push({ entry, appId, cover: false });
+			if (appId) found.push({ entry, appId, cover: entry.getBoundingClientRect().height > COVER_MIN_HEIGHT });
 			return;
 		}
 		if (!coversOn) return;
@@ -148,6 +153,8 @@ function symbol(dot: HTMLElement, tier: string, starSize: string): void {
  * without a tier gets nothing: unlike list rows, there is no column to keep in line.
  */
 function paintCover(box: HTMLElement, appId: string): void {
+	// A list-style dot left from an earlier build would still push the cover down
+	box.querySelector(`:scope > .${DOT_CLASS}`)?.remove();
 	const tier = tierOf(appId) ?? '';
 	let badge = box.querySelector<HTMLElement>(`:scope > .${COVER_CLASS}`);
 	if (!tier) {
@@ -211,11 +218,14 @@ function watch(doc: Document): void {
 function removeAll(list: boolean, covers: boolean): void {
 	const doc = clientDocument();
 	if (!doc) return;
+	// Desktop grid covers (inside a draggable entry) follow the list setting, Big Picture's covers the cover setting
+	const inDesktopEntry = (el: Element): boolean => !!el.closest('[draggable="true"]');
 	if (list) {
 		doc.getElementById(STYLE_ID)?.remove();
 		doc.querySelectorAll(`.${DOT_CLASS}`).forEach(dot => dot.remove());
+		doc.querySelectorAll(`.${COVER_CLASS}`).forEach(dot => inDesktopEntry(dot) && dot.remove());
 	}
-	if (covers) doc.querySelectorAll(`.${COVER_CLASS}`).forEach(dot => dot.remove());
+	if (covers) doc.querySelectorAll(`.${COVER_CLASS}`).forEach(dot => !inDesktopEntry(dot) && dot.remove());
 }
 
 /** Turns the list dots and the cover symbols on or off to match the settings (called at start and after every change) */
