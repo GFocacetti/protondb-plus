@@ -39,6 +39,17 @@ const AUTO_KEY = 'protondb-plus:auto-collections';
 /** The tiers that get an automatic collection, in the order they are made */
 const AUTO_TIERS = ['platinum', 'gold', 'silver', 'bronze', 'borked'] as const;
 
+/**
+ * The user's collections, or none while Steam has not loaded them yet. Steam's userCollections read before that
+ * fails, and Steam (a MobX computed value) keeps the failure: every page showing collections then breaks ("An error
+ * occurred while rendering this content") until Steam restarts. Seen on Linux, where the client starts slower.
+ */
+function userCollections(): any[] {
+	const store = (window as any).collectionStore;
+	if (!store?.collectionsFromStorage) return [];
+	return store.userCollections ?? [];
+}
+
 interface Patch {
 	unpatch: () => void;
 }
@@ -109,7 +120,7 @@ function writeStored(stored: Record<string, string[]>): void {
  */
 function restoreCollections(): void {
 	let stored: Record<string, string[]> | null = null;
-	for (const collection of (window as any).collectionStore?.userCollections ?? []) {
+	for (const collection of userCollections()) {
 		if (!collection?.bIsDynamic || !collection.m_filter || groupOf(collection.m_filter)) continue;
 		stored ??= readStored();
 		const tiers = stored[collection.id];
@@ -150,7 +161,7 @@ function onStore(value: any): any {
 	let tiers: string[] | null = groups.length > GROUP ? (groups[GROUP]?.rgOptions ?? []).filter(isOption) : null;
 	// A collection just made from the panel (its Save button): not in the user's list yet, and its filter was copied
 	// without the group
-	if (tiers === null && !(id in stored) && !(window as any).collectionStore?.userCollections?.some((c: any) => c?.id === id)) {
+	if (tiers === null && !(id in stored) && !userCollections().some((c: any) => c?.id === id)) {
 		const fromPanel = panelTiers(groups);
 		if (fromPanel.length) tiers = fromPanel;
 	}
@@ -175,7 +186,7 @@ function scheduleRefresh(): void {
 			const group = groupOf(filter);
 			if (group?.rgOptions.length) group.rgOptions = group.rgOptions.slice();
 		}
-		for (const collection of (window as any).collectionStore?.userCollections ?? []) {
+		for (const collection of userCollections()) {
 			if (collection?.bIsDynamic && groupOf(collection.m_filter)?.rgOptions.length) collection.UpdateAllApps?.();
 		}
 	}, 2000);
@@ -388,7 +399,7 @@ function install(): boolean {
 function removeGroups(includingCollections: boolean): void {
 	const ui = (window as any).uiStore;
 	const filters = [ui?.currentAppFilter, ui?.collectionsAppFilter, ...Array.from(roots.values()).map(r => r.filter)];
-	const collections: any[] = (window as any).collectionStore?.userCollections ?? [];
+	const collections: any[] = userCollections();
 	const collectionFilters = new Set(collections.map(c => c?.m_filter));
 	for (const filter of filters) {
 		if (!includingCollections && collectionFilters.has(filter)) continue;
@@ -444,7 +455,7 @@ async function createAutoCollections(): Promise<void> {
 	const map = readAuto();
 	for (const tier of AUTO_TIERS) {
 		if (!autoWanted) return; // turned off meanwhile
-		if (map[tier] && store.userCollections?.some((c: any) => c?.id === map[tier])) continue;
+		if (map[tier] && userCollections().some((c: any) => c?.id === map[tier])) continue;
 		try {
 			const filter = new Filter();
 			const group = ensureGroup(filter);
@@ -462,10 +473,11 @@ async function createAutoCollections(): Promise<void> {
 
 /** Deletes the automatic collections made earlier (the ones the user deleted already are skipped) */
 async function deleteAutoCollections(): Promise<void> {
-	const store = (window as any).collectionStore;
+	// Collections not loaded yet: none would be found, and their ids would be forgotten
+	if (!(window as any).collectionStore?.collectionsFromStorage) return;
 	const map = readAuto();
 	for (const [tier, id] of Object.entries(map)) {
-		const collection = store?.userCollections?.find((c: any) => c?.id === id);
+		const collection = userCollections().find((c: any) => c?.id === id);
 		try {
 			if (collection) await collection.Delete();
 			delete map[tier];
