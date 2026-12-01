@@ -19,7 +19,7 @@
 	},
 	"type": "module",
 	"name": "protondb-plus",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "ProtonDB ratings, anticheat status and Linux tools for Steam",
 	"author": "GFocacetti",
 	"license": "MIT",
