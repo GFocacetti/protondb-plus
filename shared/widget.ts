@@ -169,6 +169,7 @@ export function createWidget(appId: string, envelope: Envelope, onRetry: () => v
 	link.style.cssText = `
 		background:#4c6b8a; color:#c6d4df; padding:7px 14px; border-radius:2px;
 		font-size:12px; font-weight:bold; text-decoration:none; white-space:nowrap; flex-shrink:0;
+		margin-left:auto;
 	`;
 	link.textContent = t('w.view', 'View on ProtonDB');
 	link.addEventListener('mouseenter', () => { link.style.background = '#5d7fa3'; });

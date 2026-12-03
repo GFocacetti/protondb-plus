@@ -8,6 +8,8 @@ import { NATIVE_STAT_CLASS } from './library-stat';
 import { parseEnvelope, type Envelope } from '../shared/types';
 import { WIDGET_ID, createErrorWidget, createNoReportsWidget, createWidget } from '../shared/widget';
 import { anchorSelectors, appIdFromArtworkUrl } from '../shared/library-anchor';
+import { fiberOf } from './react-host';
+import { steamVersion } from './tier-store';
 
 
 const HOST_ID = `${WIDGET_ID}-library-host`;
@@ -178,6 +180,31 @@ function appIdFromContainer(scope: Element): string | null {
 	return null;
 }
 
+/** Steam's own appids end here; a non-Steam game's id is above it */
+const MAX_STEAM_APPID = 0x7fffffff;
+
+function isSteamAppId(id: string): boolean {
+	const n = Number(id);
+	return Number.isInteger(n) && n > 0 && n <= MAX_STEAM_APPID;
+}
+
+/**
+ * The game the page shows, read from the page's own components: the game's overview or details, as Steam hands
+ * them to its game page. Tried before the artwork, which only names Steam games and can name the wrong one: a
+ * non-Steam game's page has no artwork with its id, but may show a Steam game's (another plugin's section, a
+ * store picture), and the rating of whichever came first was shown on every such page.
+ */
+function appIdFromPage(anchor: Element): string | null {
+	let fiber = fiberOf(anchor);
+	for (let depth = 0; fiber && depth < 80; depth++, fiber = fiber.return) {
+		const props = fiber.memoizedProps;
+		if (!props || typeof props !== 'object') continue;
+		const id = props.overview?.appid ?? props.details?.unAppID;
+		if (typeof id === 'number' && id > 0) return String(id);
+	}
+	return null;
+}
+
 function buildWidget(appId: string, envelope: Envelope | null, onRetry: () => void): HTMLElement {
 	const options = {
 		isNative: false,
@@ -196,23 +223,38 @@ function removeHost(doc: Document): void {
 }
 
 let renderedAppId: string | null = null;
+/** A non-Steam page that has nothing to show, so the scans leave it alone */
+let emptyAppId: string | null = null;
 
-async function renderInto(doc: Document, anchor: Element, appId: string, force: boolean): Promise<void> {
+/** `pageId` is the game the page shows; a non-Steam game gets the rating of its Steam version, if it has one */
+async function renderInto(doc: Document, anchor: Element, pageId: string, force: boolean): Promise<void> {
+	let target = pageId;
+	if (!isSteamAppId(pageId)) {
+		const version = settings.nonSteam ? await steamVersion(pageId) : null;
+		if (renderedAppId !== pageId) return;
+		if (!version) {
+			emptyAppId = pageId;
+			removeHost(doc);
+			return;
+		}
+		target = version.id;
+	}
+
 	let envelope: Envelope | null = null;
 	try {
-		envelope = parseEnvelope(await backend.fetch_app_data(appId, force));
+		envelope = parseEnvelope(await backend.fetch_app_data(target, force));
 	} catch (e) {
 		report(`library backend call failed: ${String(e)}`);
 	}
 
 	// The user may have navigated while that was in flight.
-	if (renderedAppId !== appId || !anchor.isConnected) return;
+	if (renderedAppId !== pageId || !anchor.isConnected) return;
 
 	removeHost(doc);
 
 	const host = doc.createElement('div');
 	host.id = HOST_ID;
-	host.appendChild(buildWidget(appId, envelope, () => void renderInto(doc, anchor, appId, true)));
+	host.appendChild(buildWidget(target, envelope, () => void renderInto(doc, anchor, pageId, true)));
 	anchor.insertAdjacentElement('afterbegin', host);
 }
 
@@ -246,11 +288,11 @@ function scan(doc: Document): void {
 			return;
 		}
 
-		const appId = appIdFromContainer(anchor);
+		const appId = appIdFromPage(anchor) ?? appIdFromContainer(anchor);
 		if (!appId) return;
 
 		// Already showing this game, and the node is still in the tree.
-		if (appId === renderedAppId && doc.getElementById(HOST_ID)) return;
+		if (appId === renderedAppId && (doc.getElementById(HOST_ID) || appId === emptyAppId)) return;
 
 		renderedAppId = appId;
 		void renderInto(doc, anchor, appId, false);
@@ -365,8 +407,13 @@ export function applySettings(next: Settings): void {
 	// and let the next scan rebuild it. Without this, turning the anticheat
 	// chip or the multiplayer warning off leaves it visible until the user
 	// navigates away and back.
-	if (was.anticheat !== settings.anticheat || was.conflictWarning !== settings.conflictWarning) {
+	if (
+		was.anticheat !== settings.anticheat ||
+		was.conflictWarning !== settings.conflictWarning ||
+		was.nonSteam !== settings.nonSteam
+	) {
 		renderedAppId = null;
+		emptyAppId = null;
 		const doc = clientDocument();
 		if (doc) removeHost(doc);
 	}

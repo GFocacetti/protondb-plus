@@ -238,7 +238,8 @@ export function createTierChip(tier: string): HTMLElement {
  */
 export function createScoreMeter(percent: number, color: string): HTMLElement {
 	const wrap = document.createElement('span');
-	wrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex:1; min-width:120px;';
+	// A fixed width: stretched across a wide library page, the bar took the whole row
+	wrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex:0 1 auto;';
 	wrap.title = t('w.scoreTitle', '{percent}% of recent reports rate this game playable', { percent });
 
 	const value = document.createElement('span');
@@ -246,7 +247,7 @@ export function createScoreMeter(percent: number, color: string): HTMLElement {
 	value.textContent = `${percent}%`;
 
 	const track = document.createElement('span');
-	track.style.cssText = 'flex:1; min-width:50px; height:5px; border-radius:3px; background:#2a3f5a; overflow:hidden;';
+	track.style.cssText = 'flex:0 1 120px; width:120px; min-width:50px; height:5px; border-radius:3px; background:#2a3f5a; overflow:hidden;';
 
 	const fill = document.createElement('span');
 	fill.style.cssText = `display:block; height:100%; border-radius:3px; width:${percent}%; background:${color};`;

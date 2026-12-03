@@ -20,6 +20,7 @@ local USER_AGENT = "ProtonDB-Plus/1.0"
 local LAUNCHER_SUFFIXES = {
     ["xbox"] = true, ["epic games"] = true, ["gog"] = true, ["ea"] = true, ["battle.net"] = true,
     ["amazon games"] = true, ["ubisoft connect"] = true, ["itch.io"] = true, ["riot games"] = true,
+    ["heroic"] = true, -- UGI on Linux
 }
 local DOT = " \194\183 " -- " · "
 
