@@ -441,6 +441,27 @@ check("protondb surfaces an unexpected http status as an error", function()
     assert_eq(r.err, "http_503", "error")
 end)
 
+-- ── protondb.indexed_tiers (list badges from the tier index; no network) ───
+
+check("indexed_tiers returns index tiers of any age, marking old ones stale", function()
+    local cache = require("cache")
+    local protondb = require("protondb")
+    cache.write("tiers.json", {
+        ["570"] = { t = "gold", at = os.time() },
+        ["620"] = { t = "platinum", at = os.time() - 999999 },
+        ["730"] = { t = "", at = os.time() },
+        ["440"] = "corrupt scalar",
+    })
+    local out = protondb.indexed_tiers({ "570", "620", "730", "440", "10" })
+    assert_eq(out["570"].tier, "gold", "570 tier")
+    assert_eq(out["570"].stale, false, "570 fresh")
+    assert_eq(out["620"].tier, "platinum", "620 tier")
+    assert_eq(out["620"].stale, true, "620 stale")
+    assert_eq(out["730"], nil, "no ProtonDB entry: no badge")
+    assert_eq(out["440"], nil, "corrupt entry omitted")
+    assert_eq(out["10"], nil, "unknown app omitted")
+end)
+
 -- ── protondb.get_cached (list surfaces; never touches the network) ─────────
 
 check("get_cached returns only apps present and unexpired", function()

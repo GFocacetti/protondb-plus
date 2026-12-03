@@ -92,6 +92,18 @@ function fetch_cached_tiers(appIds)
         tiers = {}
     end
 
+    -- Anything without a fresh answer falls back to the tier index, which
+    -- keeps every rating ever fetched (the library fills it too). Older ones
+    -- come marked stale, for the client to refresh while showing them.
+    local got_i, indexed = pcall(protondb.indexed_tiers, ids)
+    if got_i then
+        for id, entry in pairs(indexed) do
+            if tiers[id] == nil then tiers[id] = entry end
+        end
+    else
+        logger:error("fetch_cached_tiers: index raised: " .. tostring(indexed))
+    end
+
     -- As in fetch_app_data: one unencodable cached payload must not take
     -- down a whole page's worth of badges.
     local ok_encode, encoded = pcall(json.encode, { v = ENVELOPE_VERSION, tiers = tiers })

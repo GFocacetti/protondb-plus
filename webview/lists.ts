@@ -1,9 +1,8 @@
-import { parseCachedTiers, parseEnvelope } from '../shared/types';
+import { decodeReply, parseCachedTiers } from '../shared/types';
 import { LIST_BADGE_CLASS, createListBadge, styleBadgeAsOverlay } from '../shared/dom';
 import type { Settings } from '../shared/settings';
 import { groupRowsByAppId, resolveRowAppId } from '../shared/list-row';
 import { FetchQueue } from '../shared/queue';
-import { lsSet } from './cache';
 import { getAppIdFromUrl } from './steam-dom';
 
 // Re-exported for convenience; the logic lives in shared/types.ts beside
@@ -24,8 +23,15 @@ export { parseCachedTiers };
  */
 let badgeMode: Exclude<Settings['listBadges'], 'off'> = 'label';
 
-/** A long scroll must never turn into more than this many on-demand fetches. */
-const FETCH_BUDGET = 40;
+/**
+ * A long scroll must never turn into more than this many on-demand fetches.
+ *
+ * Sized to a whole store front page, which carries about 160 games. At 40,
+ * the carousels at the top used it all up and every card further down, the
+ * "Because you recently played" ones included, was left with no badge. Each
+ * fetch is one small ProtonDB summary, and only rows scrolled into view ask.
+ */
+const FETCH_BUDGET = 200;
 
 /**
  * Rows Steam might let us identify.
@@ -106,6 +112,9 @@ let mutationObserver: MutationObserver | null = null;
  * (the same game in two carousels) is never left undecorated. */
 let rowsByAppId = new Map<string, Element[]>();
 
+/** Apps shown from an old rating, to be refreshed once scrolled into view. */
+let staleAppIds = new Set<string>();
+
 function debounce(fn: () => void, ms: number): () => void {
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	return () => {
@@ -118,6 +127,16 @@ function findBadge(row: Element): HTMLElement | null {
 	return row.querySelector<HTMLElement>(`.${LIST_BADGE_CLASS}`);
 }
 
+/** The badge a row shows, wherever it was put: beside a card's title or in the row. */
+function placedBadge(row: Element): HTMLElement | null {
+	return findBadge(cardTitleFor(row) ?? row);
+}
+
+/** True while a row still wants a fetch: no badge yet, or one from an old rating. */
+function wantsFetch(row: Element, appId: string): boolean {
+	return !hasBadgeFor(row, appId) || staleAppIds.has(appId);
+}
+
 /**
  * True when `row` already carries a badge for `appId`. A carousel or
  * virtualised list can recycle a row node and swap its `data-ds-appid`
@@ -126,7 +145,7 @@ function findBadge(row: Element): HTMLElement | null {
  * with the right tier instead of silently keeping the wrong one.
  */
 function hasBadgeFor(row: Element, appId: string): boolean {
-	const badge = findBadge(row);
+	const badge = placedBadge(row);
 	if (!badge) return false;
 	if (badge.dataset.protondbAppid === appId) return true;
 	badge.remove();
@@ -178,9 +197,41 @@ function reportScan(): void {
 	}
 }
 
+/**
+ * Cards whose title sits outside the row Steam marks with the appid.
+ *
+ * The front page's "Because you recently played …" cards put `data-ds-appid`
+ * on the artwork and screenshots block only; the game's name is an `<h2>` in
+ * a header beside it, together with the buttons. The badge belongs next to
+ * that name, so each entry pairs the card's container with its title.
+ */
+const CARD_TITLE_SLOTS: ReadonlyArray<readonly [card: string, title: string]> = [
+	['.home_content.single', '.single_title'],
+];
+
+function cardTitleFor(row: Element): Element | null {
+	for (const [card, title] of CARD_TITLE_SLOTS) {
+		const host = row.closest(card)?.querySelector(title);
+		if (host) return host;
+	}
+	return null;
+}
+
 function insertBadge(row: Element, tier: string, appId: string): void {
-	if (hasBadgeFor(row, appId)) return;
+	if (hasBadgeFor(row, appId)) {
+		// A refreshed rating replaces the one shown only when it changed.
+		const shown = placedBadge(row)!;
+		if (shown.dataset.protondbTier === tier) return;
+		shown.remove();
+	}
 	const badge = createListBadge(tier, appId, badgeMode);
+	badge.dataset.protondbTier = tier;
+
+	const title = cardTitleFor(row);
+	if (title) {
+		title.appendChild(badge);
+		return;
+	}
 
 	for (const slot of BADGE_SLOTS) {
 		const host = row.querySelector(slot);
@@ -333,6 +384,7 @@ function linkedRows(): CandidateRow[] {
 		// A link inside a row the attribute pass already owns would put a
 		// second badge on that row.
 		if (anchor.closest(ROW_SELECTOR)) return;
+		if (inAttributeCard(anchor)) return;
 		if (!(anchor.textContent ?? '').trim()) return;
 		const appId = resolveRowAppId({ href: anchor.getAttribute('href') });
 		if (appId) candidates.push({ row: anchor, appId });
@@ -382,10 +434,43 @@ function linkedRows(): CandidateRow[] {
 	return out;
 }
 
+/**
+ * True when a link sits in a card whose game a row attribute already names.
+ *
+ * Such a card is badged by the attribute pass, so its links are not rows of
+ * their own. The front page's "Because you recently played …" cards are the
+ * case that showed it: the appid is on the artwork block, while the header
+ * beside it links to the same game from its "Visit the product page" and
+ * "More like this" buttons, and to the game the user played from the reason
+ * line. Taken as rows, the button collected a second badge under itself and
+ * the played game's name got its own, in the first card of each group only,
+ * since the link pass claims each game once per page.
+ *
+ * Measured on the live page: the button and the reason link both reach the
+ * card in two or three steps, within the same reach the list test uses.
+ */
+function inAttributeCard(anchor: Element): boolean {
+	let node = anchor.parentElement;
+	for (let depth = 0; node && depth < LIST_ANCESTOR_DEPTH; depth++) {
+		if (Array.from(node.querySelectorAll(ROW_SELECTOR)).some(row => identify(row) !== null)) return true;
+		node = node.parentElement;
+	}
+	return false;
+}
+
 /** Every element on the page that could carry a badge and does not yet. */
+/**
+ * A game page's own heading. It can carry the game's appid (seen on a live
+ * page, `#appHubAppName` with `data-ds-appid`), and taken as a row it got an
+ * overlay in its top-right corner, on top of the "Community Hub" button,
+ * for a game whose full panel is already on the same page.
+ */
+const OWN_HEADING_SELECTOR = '.apphub_AppName';
+
 function candidateRows(): CandidateRow[] {
 	const out: CandidateRow[] = [];
 	document.querySelectorAll(ROW_SELECTOR).forEach(row => {
+		if (row.matches(OWN_HEADING_SELECTOR)) return;
 		const appId = identify(row);
 		if (!appId) return;
 		if (hasBadgeFor(row, appId)) return;
@@ -402,20 +487,30 @@ async function fetchOne(appId: string, gen: number): Promise<void> {
 	// Checked both before and after the IPC call: the call itself reaches the
 	// synchronous, blocking Lua thread, so a page the user has since left
 	// must never even issue it, not just be prevented from rendering its result.
+	//
+	// The tier alone, not the app page's full answer: a badge shows nothing
+	// else, and this skips the anticheat lookup each row used to cost.
 	if (gen !== generation) return;
-	const envelope = parseEnvelope(await backend.fetch_app_data(appId, false));
-	if (gen !== generation || !envelope) return;
+	const reply = decodeReply<{ tiers?: Record<string, unknown> } | undefined>(
+		await backend.refresh_tiers(JSON.stringify([appId])),
+	);
+	if (gen !== generation) return;
 
-	// Only cache answers worth reusing. See webview/preload.ts's resolve().
-	if (!envelope.meta.error && !envelope.meta.stale) {
-		lsSet(appId, envelope);
+	// No answer at all (a failed request, or one cooling down after a
+	// failure) leaves whatever is shown, an old rating included.
+	const tier = reply?.tiers?.[appId];
+	if (typeof tier !== 'string') return;
+	staleAppIds.delete(appId);
+
+	const rows = rowsByAppId.get(appId) ?? [];
+	for (const row of rows) {
+		// "" is ProtonDB saying it has no entry: an old rating must go.
+		if (tier === '') {
+			if (hasBadgeFor(row, appId)) placedBadge(row)?.remove();
+		} else {
+			insertBadge(row, tier, appId);
+		}
 	}
-
-	const tier = envelope.protondb ? tierOf(envelope.protondb) : null;
-	if (!tier) return;
-
-	const rows = rowsByAppId.get(appId);
-	if (rows) for (const row of rows) insertBadge(row, tier, appId);
 }
 
 /**
@@ -450,6 +545,8 @@ async function scan(gen: number): Promise<void> {
 			for (const { row, appId } of rows) {
 				const tier = tierOf(tiers[appId]);
 				if (!tier) continue;
+				// An old rating from the index: shown now, refreshed on sight.
+				if ((tiers[appId] as { stale?: unknown }).stale === true) staleAppIds.add(appId);
 				stats.fromCache++;
 				insertBadge(row, tier, appId);
 			}
@@ -460,7 +557,7 @@ async function scan(gen: number): Promise<void> {
 		if (gen !== generation) return;
 
 		for (const { row, appId } of rows) {
-			if (hasBadgeFor(row, appId)) continue;
+			if (!wantsFetch(row, appId)) continue;
 			stats.queued++;
 			intersectionObserver?.observe(row);
 		}
@@ -499,7 +596,7 @@ export async function decorateLists(mode: Settings['listBadges'] = 'label'): Pro
 				if (!entry.isIntersecting) continue;
 				intersectionObserver?.unobserve(entry.target);
 				const appId = identify(entry.target);
-				if (!appId || hasBadgeFor(entry.target, appId)) continue;
+				if (!appId || !wantsFetch(entry.target, appId)) continue;
 				queue?.add(appId);
 			}
 		});
@@ -543,6 +640,7 @@ export function resetLists(): void {
 	if (reportTimer !== null) clearTimeout(reportTimer);
 	reportTimer = null;
 	rowsByAppId = new Map();
+	staleAppIds = new Set();
 	linkFoundRows = new WeakSet();
 	stats.rows = 0;
 	stats.fromCache = 0;

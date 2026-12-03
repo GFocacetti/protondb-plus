@@ -26,6 +26,7 @@ function stubBackend(): void {
 			return JSON.stringify({ v: ENVELOPE_VERSION, tiers });
 		}),
 		fetch_app_data: vi.fn(),
+		refresh_tiers: vi.fn(async () => JSON.stringify({ v: ENVELOPE_VERSION, tiers: {} })),
 		log_frontend: vi.fn(async () => {}),
 	};
 }
@@ -506,5 +507,142 @@ describe('the store front offer capsules', () => {
 
 		const badge = badgeIn(document.body)!;
 		expect(badge.style.position).toBe('');
+	});
+});
+
+describe('front page "Because you recently played" cards', () => {
+	/** One card per game, as the live front page renders a group of them. */
+	const card = (appId: string, name: string, playedId: string, played: string) => `
+		<div class="home_content_single_ctn">
+			<div class="home_content single">
+				<div class="single_header_ctn">
+					<div class="single_title_ctn">
+						<h2 class="single_title">${name}</h2>
+						<div class="home_content_reason">Because you recently played
+							<a href="https://store.steampowered.com/app/${playedId}/x/?snr=1_239">${played}</a></div>
+					</div>
+					<div class="home_content single_buttonbar responsive_hidden">
+						<a href="https://store.steampowered.com/app/${appId}/x/?snr=1_239" class="btnv6_white_transparent btn_small_tall"><span>Visit the product page</span></a>
+						<a href="#" class="btnv6_white_transparent btn_small_tall"><span>Add to your wishlist</span></a>
+						<a href="https://store.steampowered.com/recommended/morelike/app/${appId}?snr=1_2" class="btnv6_white_transparent btn_small_tall"><span>Find more like this</span></a>
+					</div>
+				</div>
+				<div class="gamelink home_content_items" data-ds-appid="${appId}" data-ds-itemkey="App_${appId}">
+					<div class="microtrailer_wrapper"><a class="capsule_image_ctn" href="https://store.steampowered.com/app/${appId}/x/"><img class="capsule"></a></div>
+					<div class="screenshots"><img class="screenshot thumbnail"><img class="screenshot thumbnail"></div>
+				</div>
+			</div>
+		</div>`;
+
+	beforeEach(() => {
+		document.body.innerHTML = `<div class="gp_contiguous_singles">
+			${card('1101', 'Tails of Iron', '730', 'Counter-Strike 2')}
+			${card('1102', 'Tails of Iron 2', '730', 'Counter-Strike 2')}
+		</div>`;
+	});
+
+	it('puts exactly one badge per card, beside its title', async () => {
+		await decorateLists('label');
+
+		const titles = Array.from(document.querySelectorAll('.single_title'));
+		expect(titles.map(t => badgeIn(t)?.dataset.protondbAppid)).toEqual(['1101', '1102']);
+		expect(document.querySelectorAll(`.${LIST_BADGE_CLASS}`)).toHaveLength(2);
+	});
+
+	it('leaves the buttons and the played game alone', async () => {
+		await decorateLists('label');
+
+		expect(badgeIn(document.querySelector('.single_buttonbar')!)).toBeNull();
+		expect(badgeIn(document.querySelector('.home_content_reason')!)).toBeNull();
+		expect(badgeIn(document.querySelector('.gamelink')!)).toBeNull();
+	});
+
+	it('does not add a second badge on a rescan', async () => {
+		await decorateLists('label');
+		document.body.appendChild(document.createElement('div'));
+		await new Promise(resolve => setTimeout(resolve, 400));
+
+		expect(document.querySelectorAll(`.${LIST_BADGE_CLASS}`)).toHaveLength(2);
+	});
+});
+
+describe('old ratings shown from the tier index', () => {
+	/** Lets the test fire the IntersectionObserver callback by hand. */
+	let fireVisible: (target: Element) => void = () => {};
+
+	beforeEach(() => {
+		(globalThis as any).IntersectionObserver = class {
+			constructor(cb: (entries: unknown[]) => void) {
+				fireVisible = target => cb([{ isIntersecting: true, target }]);
+			}
+			observe(): void {}
+			unobserve(): void {}
+			disconnect(): void {}
+		};
+		(globalThis as any).backend.fetch_cached_tiers = vi.fn(async () =>
+			JSON.stringify({ v: ENVELOPE_VERSION, tiers: { '620': { tier: 'silver', stale: true } } }));
+		document.body.innerHTML = `
+			<a class="search_result_row" href="https://store.steampowered.com/app/620/" data-ds-appid="620" data-ds-itemkey="App_620">
+				<div class="search_name"><span class="title">Portal 2</span></div>
+				<div class="search_platforms"></div>
+			</a>`;
+	});
+
+	async function settle(): Promise<void> {
+		for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
+	}
+
+	it('shows the old rating and replaces it once refreshed', async () => {
+		(globalThis as any).backend.refresh_tiers = vi.fn(async () =>
+			JSON.stringify({ v: ENVELOPE_VERSION, tiers: { '620': 'platinum' } }));
+		await decorateLists('label');
+		const row = document.querySelector('.search_result_row')!;
+		expect(badgeIn(row)?.dataset.protondbTier).toBe('silver');
+
+		fireVisible(row);
+		await settle();
+
+		expect((globalThis as any).backend.refresh_tiers).toHaveBeenCalledWith('["620"]');
+		expect(row.querySelectorAll(`.${LIST_BADGE_CLASS}`)).toHaveLength(1);
+		expect(badgeIn(row)?.dataset.protondbTier).toBe('platinum');
+	});
+
+	it('removes the old rating when ProtonDB no longer has an entry', async () => {
+		(globalThis as any).backend.refresh_tiers = vi.fn(async () =>
+			JSON.stringify({ v: ENVELOPE_VERSION, tiers: { '620': '' } }));
+		await decorateLists('label');
+		const row = document.querySelector('.search_result_row')!;
+
+		fireVisible(row);
+		await settle();
+
+		expect(badgeIn(row)).toBeNull();
+	});
+
+	it('keeps the old rating when the refresh fails', async () => {
+		(globalThis as any).backend.refresh_tiers = vi.fn(async () =>
+			JSON.stringify({ v: ENVELOPE_VERSION, tiers: {} }));
+		await decorateLists('label');
+		const row = document.querySelector('.search_result_row')!;
+
+		fireVisible(row);
+		await settle();
+
+		expect(badgeIn(row)?.dataset.protondbTier).toBe('silver');
+	});
+});
+
+describe('a game page', () => {
+	it('leaves the page\'s own heading alone, even when it carries the appid', async () => {
+		navigateTo('/app/1145350/Hades_II/');
+		document.body.innerHTML = `
+			<div class="apphub_HomeHeaderContent">
+				<div id="appHubAppName" class="apphub_AppName" role="heading" data-ds-appid="1145350">Hades II</div>
+				<a class="btnv6_blue_hoverfade btn_medium" href="https://steamcommunity.com/app/1145350"><span>Community Hub</span></a>
+			</div>`;
+
+		await decorateLists('label');
+
+		expect(badgeIn(document.body)).toBeNull();
 	});
 });

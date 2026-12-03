@@ -164,6 +164,26 @@ function M.tier_index()
     return out
 end
 
+--- Tiers from the index for list badges, of any age, each marked stale once
+--- it is older than the TTL so the client shows it and refreshes it. Apps
+--- with no ProtonDB entry ("") are left out: there is no badge to show.
+--- Without this, a store list only knew ratings fetched in the last day.
+--- @return table map of appId -> { tier = string, stale = boolean }
+function M.indexed_tiers(appIds)
+    local index = cache.read(TIERS_FILE) or {}
+    local now   = os.time()
+    local out   = {}
+    for _, raw in ipairs(appIds) do
+        local id = tostring(raw)
+        local entry = index[id]
+        if type(entry) == "table" and type(entry.t) == "string" and entry.t ~= "" then
+            local age = type(entry.at) == "number" and (now - entry.at) or TTL
+            out[id] = { tier = entry.t, stale = age >= TTL }
+        end
+    end
+    return out
+end
+
 --- The known tiers of the given apps, of any age, from the index. No HTTP.
 --- @return table map of appId -> tier ("" = no entry); unknown apps omitted
 function M.known_tiers(appIds)
