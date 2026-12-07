@@ -63,22 +63,22 @@ Every text follows Steam's language: English, Bulgarian, Chinese (Simplified and
 
 Open the plugin's settings from its card in Redline's **Plugins** page (the gear button). Each switch takes effect straight away, with no restart; store pages pick the change up from the next page you open:
 
-| Setting | Default |
-|---|---|
-| Store pages: the compatibility panel | On |
-| Library pages: the rating on a game's page | On |
-| Dots in the library list | On |
-| Symbols on Big Picture covers | On |
-| ProtonDB in the library filters | On |
-| ProtonDB collections | Off |
-| Linux filters in store search | On |
-| Proton tools in the Manage menu (Linux only) | On |
-| Non-Steam games | On |
-| Anticheat status | On |
-| Warn when multiplayer is blocked | On |
-| Badges in lists: tier name, dot or off | Tier name |
+| Section | Setting | Default |
+|---|---|---|
+| Store | Compatibility panel on a game's store page | On |
+| Store | Badges in lists: tier name, dot or off | Tier name |
+| Store | Linux filters in store search | On |
+| Library: game page | Rating on the game page | On |
+| Library: game page | Proton tools in the Manage menu (Linux only) | On |
+| Library: list and collections | Indicator in the library list | On |
+| Library: list and collections | ProtonDB in the library filters | On |
+| Library: list and collections | ProtonDB collections | Off |
+| Big Picture | Symbols on Big Picture covers | On |
+| Information shown everywhere | Anticheat status | On |
+| Information shown everywhere | Warn when multiplayer is blocked (needs the anticheat status) | On |
+| Information shown everywhere | Non-Steam games | On |
 
-The same page shows what the cache holds and can clear it.
+Each visual option has a small live preview beside it, drawn with your own library games (example games where the library has none for a tier), so you can see at a glance what it adds to Steam. In Big Picture, the game page, the library filters, the Proton tools and the store panel follow the same options. The Data section, first in the window, shows what the cache holds, can clear it, and explains what each tier means.
 
 ---
 

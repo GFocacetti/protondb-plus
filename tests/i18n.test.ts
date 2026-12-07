@@ -17,8 +17,8 @@ function literalKeys(): Map<string, string> {
 				for (const m of source.matchAll(/\bt\(\s*'([\w.]+)'\s*(?:,\s*(['"])((?:\\.|(?!\2)[\s\S])*?)\2)?/g)) {
 					if (!found.has(m[1]) || m[3] !== undefined) found.set(m[1], (m[3] ?? '').replace(/\\'/g, "'"));
 				}
-				// the settings table: ['storePages', 'set.store', 'Store pages', 'Show the...']
-				for (const m of source.matchAll(/\[\s*'\w+',\s*'(set\.\w+)',\s*(['"])(.*?)\2,\s*(['"])(.*?)\4\s*\]/g)) {
+				// the settings rows: row('storePages', 'set.store', 'Compatibility panel', 'On a game...'[, { ... }])
+				for (const m of source.matchAll(/\brow\(\s*'\w+',\s*'(set\.\w+)',\s*(['"])(.*?)\2,\s*(['"])(.*?)\4\s*[,)]/g)) {
 					found.set(m[1], m[3]);
 					found.set(`${m[1]}.desc`, m[5]);
 				}

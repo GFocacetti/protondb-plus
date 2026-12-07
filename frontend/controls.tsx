@@ -41,10 +41,11 @@ export interface SwitchProps {
 	checked: boolean;
 	onChange: (value: boolean) => void;
 	label: string;
+	disabled?: boolean;
 }
 
 /** A sliding on/off switch. */
-export function Switch({ checked, onChange, label }: SwitchProps): any {
+export function Switch({ checked, onChange, label, disabled }: SwitchProps): any {
 	const [focused, setFocused] = useState(false);
 
 	return (
@@ -53,6 +54,7 @@ export function Switch({ checked, onChange, label }: SwitchProps): any {
 			role="switch"
 			aria-checked={checked}
 			aria-label={label}
+			disabled={disabled}
 			onClick={() => onChange(!checked)}
 			onFocus={() => setFocused(true)}
 			onBlur={() => setFocused(false)}
@@ -64,7 +66,8 @@ export function Switch({ checked, onChange, label }: SwitchProps): any {
 				flexShrink: 0,
 				padding: 0,
 				borderRadius: '11px',
-				cursor: 'pointer',
+				cursor: disabled ? 'default' : 'pointer',
+				opacity: disabled ? 0.5 : 1,
 				background: checked ? STEAM.on : STEAM.track,
 				transition: 'background 140ms ease',
 				outline: focused ? `2px solid ${STEAM.accentHover}` : 'none',
@@ -174,9 +177,69 @@ export function ActionButton({ onClick, disabled, children }: ActionButtonProps)
 
 export interface SettingRowProps {
 	label: string;
-	description: string;
+	/** Text, or elements when a line needs its own styling */
+	description: any;
 	control: any;
 	last?: boolean;
+	/** A setting that depends on the one above it: drawn indented under it */
+	indent?: boolean;
+	/** Greyed out, for a setting whose parent is off */
+	disabled?: boolean;
+	/** A small picture of what the setting adds to Steam, under the description */
+	preview?: any;
+}
+
+/**
+ * A group of rows under a heading, drawn as a panel of its own so the sections
+ * stand apart at a glance. The last row's divider is dropped by the settings
+ * stylesheet (see SETTINGS_CSS in index.tsx).
+ */
+export function Section({ title, children }: { title: string; children: any }): any {
+	return (
+		<section
+			className="ProtonDBPlus_Section"
+			style={{
+				background: 'rgba(255,255,255,0.035)',
+				border: `1px solid ${STEAM.line}`,
+				borderRadius: '8px',
+				padding: '16px 20px 4px',
+				minWidth: 0,
+			}}
+		>
+			<h2
+				style={{
+					margin: '0 0 4px',
+					paddingBottom: '10px',
+					fontSize: '18px',
+					fontWeight: 700,
+					letterSpacing: 'normal',
+					textTransform: 'none',
+					color: '#ffffff',
+					borderBottom: '2px solid rgba(255,255,255,0.14)',
+				}}
+			>
+				{title}
+			</h2>
+			{children}
+		</section>
+	);
+}
+
+/** A short explanatory line inside a section, with no control. */
+export function SettingNote({ children }: { children: any }): any {
+	return (
+		<div
+			className="ProtonDBPlus_Row"
+			style={{
+				fontSize: '12px',
+				color: STEAM.muted,
+				padding: '10px 0 12px',
+				borderBottom: `1px solid ${STEAM.line}`,
+			}}
+		>
+			{children}
+		</div>
+	);
 }
 
 /**
@@ -185,25 +248,28 @@ export interface SettingRowProps {
  * Steam's own Field is avoided here too. It takes its control through props
  * this plugin would have to guess at, and the same stale-lookup risk applies.
  */
-export function SettingRow({ label, description, control, last }: SettingRowProps): any {
+export function SettingRow({ label, description, control, last, indent, disabled, preview }: SettingRowProps): any {
 	return (
 		<div
+			className="ProtonDBPlus_Row"
 			style={{
 				display: 'flex',
-				alignItems: 'center',
+				// With a preview the row is tall: the control stays level with the setting's name
+				alignItems: preview ? 'flex-start' : 'center',
 				justifyContent: 'space-between',
 				gap: '20px',
-				padding: '12px 0',
+				padding: indent ? '12px 0 12px 24px' : '12px 0',
 				borderBottom: last ? 'none' : `1px solid ${STEAM.line}`,
 			}}
 		>
-			<div style={{ minWidth: 0 }}>
+			<div style={{ flex: '1 1 auto', minWidth: 0, opacity: disabled ? 0.5 : 1 }}>
 				<div style={{ fontSize: '14px', color: STEAM.text }}>{label}</div>
-				<div style={{ fontSize: '12px', color: STEAM.muted, marginTop: '3px', maxWidth: '52ch' }}>
+				<div style={{ fontSize: '12px', color: STEAM.muted, marginTop: '3px' }}>
 					{description}
 				</div>
+				{preview}
 			</div>
-			{control}
+			<div style={{ display: 'flex', flexShrink: 0, marginTop: preview ? '2px' : 0 }}>{control}</div>
 		</div>
 	);
 }
