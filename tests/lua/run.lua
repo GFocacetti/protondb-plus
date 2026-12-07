@@ -76,6 +76,29 @@ check("cache degrades to in-memory behaviour when no location is writable", func
     assert_eq(cache.read("t.json").a, 1, "read should round-trip through memory")
 end)
 
+check("cache gives a call made while another is still finding the directory the real directory", function()
+    -- millennium.steam_path waits for Steam; at Steam's start the frontend's
+    -- other calls arrive during that wait. One of them used to get no directory
+    -- and so read the default settings instead of the stored ones.
+    local cache = require("cache")
+    local millennium = require("millennium")
+    local original = millennium.steam_path
+    H.backend_path = nil
+    local during = "not called"
+    local nested = false
+    millennium.steam_path = function()
+        if not nested then
+            nested = true
+            during = cache.path("settings.json")
+        end
+        return "/fake/steam"
+    end
+    local outer = cache.path("settings.json")
+    millennium.steam_path = original
+    assert(outer ~= nil, "outer call should find the directory")
+    assert_eq(during, outer, "call made during the lookup")
+end)
+
 check("cache's memory fallback is isolated per file name", function()
     local cache = require("cache")
     H.backend_path = nil

@@ -32,30 +32,43 @@ end
 --- because there is no backend/ on disk at all - so the cache goes under
 --- Steam's own config directory, which is writable and survives reinstalls
 --- of the plugin.
+---
+--- Only a found directory is remembered. millennium.steam_path asks Steam and
+--- waits for the answer, and while it waits the frontend's other start-up calls
+--- come in: marking the lookup done before it had finished gave those calls no
+--- directory at all, so the very first settings read at Steam's start returned
+--- the defaults and switched back on whatever the user had switched off.
 local resolved_dir = nil
-local resolved = false
+local warned_no_dir = false
 
 local function cache_dir()
-    if resolved then return resolved_dir end
-    resolved = true
+    if resolved_dir then return resolved_dir end
 
+    local dir = nil
     local base = utils.get_backend_path()
     if type(base) == "string" and base ~= "" then
-        resolved_dir = fs.join(base, "cache")
+        dir = fs.join(base, "cache")
     else
         local ok, steam = pcall(millennium.steam_path)
         if ok and type(steam) == "string" and steam ~= "" then
-            resolved_dir = fs.join(steam, "config", "protondb-plus")
+            dir = fs.join(steam, "config", "protondb-plus")
         end
     end
 
-    if resolved_dir then
-        logger:info("cache: using " .. resolved_dir)
-        if not fs.exists(resolved_dir) then fs.create_directories(resolved_dir) end
-    else
-        logger:warn("cache: no writable location found; falling back to in-memory only")
+    if not dir then
+        if not warned_no_dir then
+            warned_no_dir = true
+            logger:warn("cache: no writable location found; falling back to in-memory only")
+        end
+        return nil
     end
 
+    -- Another call may have finished the same lookup while this one waited
+    if not resolved_dir then
+        resolved_dir = dir
+        logger:info("cache: using " .. resolved_dir)
+        if not fs.exists(resolved_dir) then fs.create_directories(resolved_dir) end
+    end
     return resolved_dir
 end
 
