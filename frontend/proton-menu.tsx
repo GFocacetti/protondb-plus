@@ -8,7 +8,7 @@
  * The game menu is found as in steam-easygrid by luthor112 (MIT), as UGI does. Manage's submenu is recognised by
  * its "Hide game" entry (AddToHidden, a method name Steam's minifier keeps), and the entries go right before it.
  */
-import { afterPatch, beforePatch, fakeRenderComponent, findModuleByExport, MenuGroup as SteamMenuGroup, MenuItem as SteamMenuItem, toaster } from 'millennium';
+import { afterPatch, beforePatch, fakeRenderComponent, findModuleByExport, findModuleExport, MenuGroup as SteamMenuGroup, MenuItem as SteamMenuItem, toaster } from 'millennium';
 import type { Settings } from '../shared/settings';
 import { decodeReply } from '../shared/types';
 import { t } from '../shared/i18n';
@@ -146,10 +146,23 @@ function insert(items: any): void {
  * into Steam's menu group component instead, the one Manage is made of, right before each render: whichever
  * group holds "Hide game" is Manage, and its submenu opens from those items.
  */
-function patchGameMenu(): { unpatch: () => void } | null {
+function findLibraryContextMenu(): any {
+	// Webpack client: a wrapper exported beside the component that renders the menu class
 	const module = findModuleByExport((exp: any) => exp?.toString && exp.toString().includes('().LibraryContextMenu'));
 	const component = Object.values(module ?? {}).find((sibling: any) => sibling?.toString?.().includes('navigator:')) as any;
-	const LibraryContextMenu = component ? fakeRenderComponent(component)?.type : null;
+	const viaWrapper = component ? fakeRenderComponent(component)?.type : null;
+	if (viaWrapper?.prototype?.render) return viaWrapper;
+	// Vite client (the beta since 2026-11-18): the menu class itself is exported,
+	// recognised by the game it registers for and its "Hide game" entry
+	return findModuleExport((exp: any) => {
+		if (typeof exp !== 'function' || !exp.prototype?.render) return false;
+		const source = Function.prototype.toString.call(exp);
+		return source.includes('m_hAppDetails') && source.includes('AddToHidden') && source.includes('GetTargetApps');
+	});
+}
+
+function patchGameMenu(): { unpatch: () => void } | null {
+	const LibraryContextMenu = findLibraryContextMenu();
 	const Group = fakeRenderComponent(SteamMenuGroup as any)?.type;
 	if (!LibraryContextMenu?.prototype?.render || !Group?.prototype?.render) {
 		console.warn('[protondb] game menu not found; Proton tools unavailable');
